@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Turi</string>
+    <string name="nav_mirror">Espelho</string>
+    <string name="nav_mycelium">Micélio</string>
+    <string name="nav_markov">Markov</string>
+    <string name="nav_genome">Genoma</string>
+    <string name="splash_title">SINCRONIZAÇÃO TEMPORAL // EULER</string>
+    <string name="splash_hatching">SISTEMA EMBRIOLÓGICO // ALOCANDO 900 NEURÓNIOS SoA</string>
+    <string name="splash_enter">ATRAVESSAR COBERTOR DE MARKOV</string>
+    <string name="cd_turi_canvas">Terrário 2D interativo do organismo digital Turi</string>
+    <string name="cd_mycelium_canvas">Visualização procedural do Cérebro-Micélio com pesos STW e LTW</string>
+    <string name="cd_feed_action">Lançar pelota energética no terrário</string>
+    <string name="cd_toy_action">Agitar brinquedo no parque de atividades</string>
+    <string name="cd_surface_action">Alternar atrito do solo entre gelo e musgo</string>
+    <string name="cd_sleep_action">Induzir repouso e consolidação sináptica</string>
+    <string name="cd_send_signal">Emitir sinal auditivo no Cobertor de Markov</string>
+</resources>

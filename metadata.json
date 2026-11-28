@@ -1,0 +1,6 @@
+{
+  "name": "Turi",
+  "description": "Organismo digital evolutivo com motor ECS zero-allocation, bioquímica homeostática, cérebro-micélio de 900 neurónios e estética visceral AGSL.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
