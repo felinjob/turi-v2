@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Biotech
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Visibility
@@ -54,6 +54,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ecs.TuriConstants
 import com.example.ui.GenomeChronicleScreen
 import com.example.ui.MarkovPresenceScreen
 import com.example.ui.MyceliumScreen
@@ -63,6 +64,8 @@ import com.example.ui.TuriBootState
 import com.example.ui.TuriTab
 import com.example.ui.TuriViewModel
 import com.example.ui.theme.AbyssBlack
+import com.example.ui.theme.AmberAtp
+import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BorderRaw
 import com.example.ui.theme.CyanBio
 import com.example.ui.theme.NeonFailure
@@ -92,10 +95,18 @@ fun TuriAppRoot(vm: TuriViewModel = viewModel()) {
     val selectedTab by vm.selectedTab.collectAsStateWithLifecycle()
     val renderTick by vm.renderTick.collectAsStateWithLifecycle()
     val sensorsEnabled by vm.sensorsEnabled.collectAsStateWithLifecycle()
+    val audioMuted by vm.audioMuted.collectAsStateWithLifecycle()
+    val godModeVisible by vm.godModeVisible.collectAsStateWithLifecycle()
     val lastSavedEpochMs by vm.lastSavedEpochMs.collectAsStateWithLifecycle()
+    val lastSavedSha256 by vm.lastSavedSha256.collectAsStateWithLifecycle()
     val journalCount by vm.journalCount.collectAsStateWithLifecycle()
+    val lexicalEntries by vm.lexicalEntries.collectAsStateWithLifecycle()
     val chronicle by vm.chronicle.collectAsStateWithLifecycle()
     val scars by vm.scars.collectAsStateWithLifecycle()
+    val narrativeClocks by vm.narrativeClocks.collectAsStateWithLifecycle()
+    val activeHooks by vm.activeHooks.collectAsStateWithLifecycle()
+    val taxonomyDiscoveries by vm.taxonomyDiscoveries.collectAsStateWithLifecycle()
+    val memorialArchives by vm.memorialArchives.collectAsStateWithLifecycle()
 
     // Hook lifecycle strictly for sensors & flash-safe Room snapshots (onPause/onStop)
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -113,18 +124,24 @@ fun TuriAppRoot(vm: TuriViewModel = viewModel()) {
         }
     }
 
-    // 60 fps continuous render clock for smooth procedural organism & AGSL shader animation
+    // Dynamic ADPF-aware render clock (60 fps nominal, 45 fps warm, 30 fps thermal throttle)
     var timeSec by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val startNanos = withFrameNanos { it }
+        var lastPublishNanos = startNanos
         while (true) {
             withFrameNanos { now ->
-                timeSec = ((now - startNanos) / 1_000_000_000f)
+                val targetFps = vm.currentRenderFrame().targetFps.coerceIn(30, 60)
+                val minIntervalNs = 1_000_000_000L / targetFps
+                if (now - lastPublishNanos >= minIntervalNs) {
+                    lastPublishNanos = now
+                    timeSec = (now - startNanos) / 1_000_000_000f
+                }
             }
         }
     }
 
-    // Back gesture on secondary tabs returns cleanly to the primary Mirror/Terrário view
+    // Back gesture on secondary tabs returns cleanly to O Espelho
     BackHandler(enabled = bootState == TuriBootState.Running && selectedTab != TuriTab.MIRROR) {
         vm.selectTab(TuriTab.MIRROR)
     }
@@ -138,9 +155,24 @@ fun TuriAppRoot(vm: TuriViewModel = viewModel()) {
         return
     }
 
-    // Read current pre-allocated RenderFrame lock-free (renderTick triggers recomposition)
+    // Read strictly primitive AtomicReference RenderFrame lock-free
     val frame = remember(renderTick) { vm.currentRenderFrame() }
-    val isDistressed = frame.isCatatonic || frame.cortisol > 0.62f
+    val genomeCrcHex = remember(vm.world.genomeId, frame.scarMask) { vm.genomeCrcHex() }
+    val ringPtrs = remember(renderTick) { vm.sensoryRingBuffer.debugPointers() }
+    val activeAccent = when (frame.iecAlertLevel) {
+        TuriConstants.IEC_RED -> NeonFailure
+        TuriConstants.IEC_AMBER -> AmberAtp
+        else -> CyanBio
+    }
+
+    val toggleVigilAction = {
+        val nextMode = if (frame.presenceMode == TuriConstants.PRESENCE_NONE) {
+            TuriConstants.PRESENCE_CODING
+        } else {
+            TuriConstants.PRESENCE_NONE
+        }
+        vm.onSetPresenceMode(nextMode)
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -151,7 +183,7 @@ fun TuriAppRoot(vm: TuriViewModel = viewModel()) {
         val isExpanded = maxWidth >= 700.dp
 
         if (isExpanded) {
-            // Canonical Adaptive Layout for tablets / foldables: NavigationRail + Dual-Pane!
+            // Canonical Adaptive Dual-Pane Layout with NavigationRail for tablets / foldables
             Row(modifier = Modifier.fillMaxSize()) {
                 NavigationRail(
                     containerColor = SubstrateDark,
@@ -163,21 +195,11 @@ fun TuriAppRoot(vm: TuriViewModel = viewModel()) {
                         NavigationRailItem(
                             selected = selectedTab == item.tab,
                             onClick = { vm.selectTab(item.tab) },
-                            icon = {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = item.label
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            },
+                            icon = { Icon(imageVector = item.icon, contentDescription = item.label) },
+                            label = { Text(text = item.label, style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = if (isDistressed) NeonFailure else CyanBio,
-                                selectedTextColor = if (isDistressed) NeonFailure else CyanBio,
+                                selectedIconColor = activeAccent,
+                                selectedTextColor = activeAccent,
                                 unselectedIconColor = TextMutedRaw,
                                 unselectedTextColor = TextMutedRaw,
                                 indicatorColor = PanelConcrete
@@ -187,7 +209,6 @@ fun TuriAppRoot(vm: TuriViewModel = viewModel()) {
                     }
                 }
 
-                // Dual-pane: Mirror always visible on left + active lab/telemetry pane on right
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -197,13 +218,25 @@ fun TuriAppRoot(vm: TuriViewModel = viewModel()) {
                     TerrarioScreen(
                         frame = frame,
                         genomeId = vm.world.genomeId,
+                        genomeCrcHex = genomeCrcHex,
+                        lastSavedSha256 = lastSavedSha256,
+                        ringBufferDebugPtrs = ringPtrs,
+                        audioMuted = audioMuted,
+                        godModeVisible = godModeVisible,
                         timeSec = timeSec,
-                        onTouchWorld = vm::onTerrarioTouch,
+                        onTitleTapped = vm::onOrganismTitleTapped,
+                        onDismissGodMode = vm::dismissGodMode,
+                        onToggleAudioMuted = vm::onToggleAudioMuted,
+                        onTouchStill = vm::onTerrarioTouchStill,
+                        onTouchPet = vm::onTerrarioTouchPet,
+                        onTouchJab = vm::onTerrarioTouchJab,
                         onDropFood = vm::onDropFood,
                         onImpulseToy = vm::onImpulseToy,
                         onToggleSurface = vm::onToggleSurface,
                         onToggleSleep = vm::onToggleSleep,
+                        onToggleVigil = toggleVigilAction,
                         onEmitAuditoryCue = vm::onEmitAuditoryCue,
+                        onHatchNewLineage = vm::onHatchNewLineageAfterMemorial,
                         modifier = Modifier.weight(1f)
                     )
                     Box(
@@ -215,13 +248,12 @@ fun TuriAppRoot(vm: TuriViewModel = viewModel()) {
                     Box(modifier = Modifier.weight(1f)) {
                         when (selectedTab) {
                             TuriTab.MIRROR, TuriTab.MYCELIUM -> MyceliumScreen(
-                                world = vm.world,
                                 frame = frame,
+                                lexicalEntries = lexicalEntries,
                                 timeSec = timeSec
                             )
                             TuriTab.MARKOV -> MarkovPresenceScreen(
                                 frame = frame,
-                                timeSec = timeSec,
                                 sensorsEnabled = sensorsEnabled,
                                 hasLightSensor = vm.hasLightSensor,
                                 hasAccelSensor = vm.hasAccelSensor,
@@ -233,38 +265,54 @@ fun TuriAppRoot(vm: TuriViewModel = viewModel()) {
                             TuriTab.GENOME -> GenomeChronicleScreen(
                                 world = vm.world,
                                 frame = frame,
+                                genomeCrcHex = genomeCrcHex,
                                 chronicle = chronicle,
                                 scars = scars,
-                                timeSec = timeSec
+                                clocks = narrativeClocks,
+                                activeHooks = activeHooks,
+                                taxonomyDiscoveries = taxonomyDiscoveries,
+                                memorialArchives = memorialArchives,
+                                onResolveHookChoice = vm::onResolveHookChoice
                             )
                         }
                     }
                 }
             }
         } else {
-            // Compact Portrait Handheld Layout with Raw Cyberfunk Bottom Navigation Bar
+            // Compact Portrait Handheld Layout with Clean Clinical Bottom Bar
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.weight(1f)) {
                     when (selectedTab) {
                         TuriTab.MIRROR -> TerrarioScreen(
                             frame = frame,
                             genomeId = vm.world.genomeId,
+                            genomeCrcHex = genomeCrcHex,
+                            lastSavedSha256 = lastSavedSha256,
+                            ringBufferDebugPtrs = ringPtrs,
+                            audioMuted = audioMuted,
+                            godModeVisible = godModeVisible,
                             timeSec = timeSec,
-                            onTouchWorld = vm::onTerrarioTouch,
+                            onTitleTapped = vm::onOrganismTitleTapped,
+                            onDismissGodMode = vm::dismissGodMode,
+                            onToggleAudioMuted = vm::onToggleAudioMuted,
+                            onTouchStill = vm::onTerrarioTouchStill,
+                            onTouchPet = vm::onTerrarioTouchPet,
+                            onTouchJab = vm::onTerrarioTouchJab,
                             onDropFood = vm::onDropFood,
                             onImpulseToy = vm::onImpulseToy,
                             onToggleSurface = vm::onToggleSurface,
                             onToggleSleep = vm::onToggleSleep,
-                            onEmitAuditoryCue = vm::onEmitAuditoryCue
+                            onToggleVigil = toggleVigilAction,
+                            onEmitAuditoryCue = vm::onEmitAuditoryCue,
+                            onHatchNewLineage = vm::onHatchNewLineageAfterMemorial
                         )
                         TuriTab.MYCELIUM -> MyceliumScreen(
-                            world = vm.world,
                             frame = frame,
+                            lexicalEntries = lexicalEntries,
                             timeSec = timeSec
                         )
                         TuriTab.MARKOV -> MarkovPresenceScreen(
                             frame = frame,
-                            timeSec = timeSec,
                             sensorsEnabled = sensorsEnabled,
                             hasLightSensor = vm.hasLightSensor,
                             hasAccelSensor = vm.hasAccelSensor,
@@ -276,17 +324,21 @@ fun TuriAppRoot(vm: TuriViewModel = viewModel()) {
                         TuriTab.GENOME -> GenomeChronicleScreen(
                             world = vm.world,
                             frame = frame,
+                            genomeCrcHex = genomeCrcHex,
                             chronicle = chronicle,
                             scars = scars,
-                            timeSec = timeSec
+                            clocks = narrativeClocks,
+                            activeHooks = activeHooks,
+                            taxonomyDiscoveries = taxonomyDiscoveries,
+                            memorialArchives = memorialArchives,
+                            onResolveHookChoice = vm::onResolveHookChoice
                         )
                     }
                 }
 
-                // Custom Raw Bottom Bar respecting WindowInsets.navigationBars!
-                TuriCyberBottomBar(
+                TuriClinicalBottomBar(
                     selectedTab = selectedTab,
-                    isDistressed = isDistressed,
+                    activeAccent = activeAccent,
                     onSelect = vm::selectTab
                 )
             }
@@ -305,21 +357,20 @@ private fun TuriNavItems(): List<TuriNavItem> = listOf(
     TuriNavItem(TuriTab.MIRROR, stringResource(R.string.nav_mirror), Icons.Filled.Visibility),
     TuriNavItem(TuriTab.MYCELIUM, stringResource(R.string.nav_mycelium), Icons.Filled.Hub),
     TuriNavItem(TuriTab.MARKOV, stringResource(R.string.nav_markov), Icons.Filled.Sensors),
-    TuriNavItem(TuriTab.GENOME, stringResource(R.string.nav_genome), Icons.Filled.Biotech)
+    TuriNavItem(TuriTab.GENOME, stringResource(R.string.nav_genome), Icons.AutoMirrored.Filled.MenuBook)
 )
 
 @Composable
-private fun TuriCyberBottomBar(
+private fun TuriClinicalBottomBar(
     selectedTab: TuriTab,
-    isDistressed: Boolean,
+    activeAccent: androidx.compose.ui.graphics.Color,
     onSelect: (TuriTab) -> Unit
 ) {
-    val activeAccent = if (isDistressed) NeonFailure else CyanBio
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(SubstrateDark)
-            .border(width = 1.dp, color = BorderRaw)
+            .border(width = 1.dp, color = BorderHairline)
             .navigationBarsPadding()
             .height(60.dp)
             .padding(horizontal = 6.dp),
@@ -332,10 +383,10 @@ private fun TuriCyberBottomBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(50.dp)
-                    .background(if (selected) activeAccent.copy(alpha = 0.14f) else SubstrateDark)
+                    .background(if (selected) activeAccent.copy(alpha = 0.12f) else SubstrateDark)
                     .border(
                         width = 1.dp,
-                        color = if (selected) activeAccent else BorderRaw.copy(alpha = 0.35f)
+                        color = if (selected) activeAccent.copy(alpha = 0.75f) else BorderHairline
                     )
                     .clickable { onSelect(item.tab) }
                     .testTag("nav_tab_${item.tab.name.lowercase()}"),

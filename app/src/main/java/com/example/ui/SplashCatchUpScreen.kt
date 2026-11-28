@@ -11,216 +11,220 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.AbyssBlack
 import com.example.ui.theme.AmberAtp
+import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BorderRaw
 import com.example.ui.theme.CyanBio
-import com.example.ui.theme.IndigoSynapse
-import com.example.ui.theme.MetabolicCrtOverlay
 import com.example.ui.theme.NeonFailure
 import com.example.ui.theme.PanelConcrete
+import com.example.ui.theme.SubstrateDark
 import com.example.ui.theme.TextMutedRaw
 import com.example.ui.theme.TextPrimaryRaw
-import kotlin.math.sin
 
+/**
+ * Clinical Xenobiological Splash & Euler Catch-Up Screen (Doc 2 & Doc 4 Sprint 2):
+ * - Zero glitch, zero CRT scanlines.
+ * - Citizen Sleeper-inspired Segmented Ring Euler Clock.
+ * - Displays EXACTLY 3 factual Field Gospel lines on wake-up.
+ */
 @Composable
 fun SplashCatchUpScreen(
     bootState: TuriBootState,
     timeSec: Float,
-    onContinue: () -> Unit,
-    modifier: Modifier = Modifier
+    onContinue: () -> Unit
 ) {
-    val hasTrauma = bootState is TuriBootState.CatchUpSummary && bootState.report.scarsTriggered > 0
-    val accent = if (hasTrauma) NeonFailure else CyanBio
-
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(AbyssBlack)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
     ) {
-        // Oscilloscope carrier waveform background
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val midY = size.height * 0.24f
-            val step = 10f
-            var x = 0f
-            var prev = Offset(0f, midY)
-            while (x < size.width) {
-                val amp = if (hasTrauma) 38f else 22f
-                val y = midY + sin(x * 0.025f + timeSec * 5f) * amp +
-                    sin(x * 0.07f - timeSec * 9f) * (amp * 0.35f)
-                val curr = Offset(x, y)
-                drawLine(
-                    color = accent.copy(alpha = 0.28f),
-                    start = prev,
-                    end = curr,
-                    strokeWidth = 2f
-                )
-                prev = curr
-                x += step
-            }
-        }
-
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(horizontal = 24.dp, vertical = 32.dp)
-                .widthIn(max = 560.dp)
-                .align(Alignment.Center),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.Start
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .background(SubstrateDark, RoundedCornerShape(4.dp))
+                .border(1.dp, BorderRaw, RoundedCornerShape(4.dp))
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "SYS // NEUROBLAST-SOA",
-                style = MaterialTheme.typography.labelLarge,
-                color = IndigoSynapse
+                text = "TURI // INTEGRAÇÃO METABÓLICA",
+                style = MaterialTheme.typography.labelMedium,
+                color = CyanBio
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = when (bootState) {
-                    is TuriBootState.Hatching -> stringResource(R.string.splash_hatching)
-                    else -> stringResource(R.string.splash_title)
+                    is TuriBootState.Loading -> "Lendo genoma e memória sináptica"
+                    is TuriBootState.CatchingUp -> "Sincronizando épocas offline"
+                    is TuriBootState.CatchUpSummary -> "Relatório de Despertar"
+                    TuriBootState.Running -> "Pronto"
                 },
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = TextPrimaryRaw
             )
-            Spacer(modifier = Modifier.height(20.dp))
+
+            Spacer(Modifier.height(24.dp))
+
+            val progress = when (bootState) {
+                is TuriBootState.Loading -> ((timeSec * 0.45f) % 1f)
+                is TuriBootState.CatchingUp -> (bootState.done.toFloat() / bootState.total.coerceAtLeast(1)).coerceIn(0f, 1f)
+                is TuriBootState.CatchUpSummary -> 1f
+                TuriBootState.Running -> 1f
+            }
+            val accentColor = when {
+                bootState is TuriBootState.CatchUpSummary && bootState.report.scarsTriggered > 0 -> NeonFailure
+                bootState is TuriBootState.CatchUpSummary && bootState.report.clockTamperDetected -> AmberAtp
+                else -> CyanBio
+            }
+
+            // Citizen Sleeper Segmented Ring Euler Clock (12 segments)
+            Box(
+                modifier = Modifier.size(136.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val segments = 12
+                    val gapDeg = 6f
+                    val sweepDeg = (360f / segments) - gapDeg
+                    val strokePx = 7.dp.toPx()
+                    val pad = strokePx / 2f + 4.dp.toPx()
+                    val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+                    val filledCount = (progress * segments).toInt().coerceIn(0, segments)
+
+                    for (s in 0 until segments) {
+                        val startDeg = -90f + s * (360f / segments) + gapDeg * 0.5f
+                        val isFilled = s < filledCount
+                        drawArc(
+                            color = if (isFilled) accentColor else BorderHairline,
+                            startAngle = startDeg,
+                            sweepAngle = sweepDeg,
+                            useCenter = false,
+                            topLeft = Offset(pad, pad),
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val centerMetric = when (bootState) {
+                        is TuriBootState.Loading -> "INIT"
+                        is TuriBootState.CatchingUp -> "${(progress * 100).toInt()}%"
+                        is TuriBootState.CatchUpSummary -> "${bootState.report.epochsSimulated}"
+                        TuriBootState.Running -> "100%"
+                    }
+                    Text(
+                        text = centerMetric,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = accentColor,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (bootState is TuriBootState.CatchUpSummary) "ÉPOCAS" else "EULER",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMutedRaw
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
 
             when (bootState) {
-                is TuriBootState.Hatching -> {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp),
-                        color = CyanBio,
-                        trackColor = PanelConcrete
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
+                is TuriBootState.Loading -> {
                     Text(
-                        text = "Pré-alocando FloatArray(900) neurónios, 2400 sinapses STW/LTW e malha Voronoi em RAM...",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "Verificando checksum SHA-256 e integridade do genoma binário.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = TextMutedRaw
                     )
                 }
 
                 is TuriBootState.CatchingUp -> {
-                    val progress = if (bootState.epochsTotal > 0) {
-                        bootState.epochsDone.toFloat() / bootState.epochsTotal.toFloat()
-                    } else {
-                        0f
-                    }
-                    LinearProgressIndicator(
-                        progress = { progress.coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp),
-                        color = AmberAtp,
-                        trackColor = PanelConcrete
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "ÉPOCAS DE EULER (1 min/passo): ${bootState.epochsDone} / ${bootState.epochsTotal}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = AmberAtp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Integrando decaimento de ATP, sono circadiano, solidão e relaxamento STW → LTW sem explosão numérica.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Processando época ${bootState.done} de ${bootState.total} (passo fixo de 1 min)...",
+                        style = MaterialTheme.typography.labelMedium,
                         color = TextMutedRaw
                     )
                 }
 
                 is TuriBootState.CatchUpSummary -> {
-                    val r = bootState.report
+                    // Exactly 3 factual Field Gospel lines (Doc 4 Sprint 2 contract)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(PanelConcrete)
-                            .border(1.dp, if (hasTrauma) NeonFailure else BorderRaw)
-                            .padding(16.dp),
+                            .background(PanelConcrete, RoundedCornerShape(4.dp))
+                            .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "ORGANISMO: ${bootState.genomeId} // AUSÊNCIA INTEGRADA",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = accent
-                        )
-                        CatchUpMetricRow("TEMPO AUSENTE", "${r.elapsedMinutes} min (${r.epochsSimulated} épocas)")
-                        CatchUpMetricRow("SONO CONSOLIDADO", "${r.sleepCyclesOccurred} ciclos")
-                        CatchUpMetricRow("DERIVA DE ATP", "${if (r.atpDelta >= 0) "+" else ""}${"%.1f".format(r.atpDelta * 100)}%")
-                        CatchUpMetricRow("DERIVA SOLIDÃO", "${if (r.lonelinessDelta >= 0) "+" else ""}${"%.1f".format(r.lonelinessDelta * 100)}%")
-                        CatchUpMetricRow(
-                            "CICATRIZES θ_breaker",
-                            if (r.scarsTriggered > 0) "${r.scarsTriggered} PERMANENTE(S)" else "0"
-                        )
+                        bootState.threeFactualLines.take(3).forEachIndexed { idx, line ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Text(
+                                    text = "0${idx + 1}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accentColor
+                                )
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextPrimaryRaw
+                                )
+                            }
+                        }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(Modifier.height(20.dp))
+
                     Button(
                         onClick = onContinue,
-                        shape = RectangleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = accent,
+                            containerColor = accentColor,
                             contentColor = AbyssBlack
                         ),
+                        shape = RoundedCornerShape(4.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("enter_markov_button")
+                            .height(50.dp)
+                            .testTag("enter_terrario_button")
                     ) {
                         Text(
-                            text = stringResource(R.string.splash_enter),
+                            text = stringResource(R.string.action_enter_mirror),
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
 
-                is TuriBootState.Running -> Unit
+                TuriBootState.Running -> Unit
             }
         }
-
-        MetabolicCrtOverlay(
-            timeSec = timeSec,
-            distress = if (hasTrauma) 0.78f else 0.18f,
-            cortisol = if (hasTrauma) 0.72f else 0.12f,
-            isCatatonic = hasTrauma
-        )
-    }
-}
-
-@Composable
-private fun CatchUpMetricRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextMutedRaw
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            color = TextPrimaryRaw
-        )
     }
 }

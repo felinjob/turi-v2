@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,20 +17,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AcUnit
-import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Grain
-import androidx.compose.material.icons.filled.SportsBaseball
-import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Nightlight
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,322 +45,406 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ecs.RenderFrame
 import com.example.ecs.TuriConstants
 import com.example.ui.theme.AbyssBlack
 import com.example.ui.theme.AmberAtp
+import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BorderRaw
 import com.example.ui.theme.CyanBio
 import com.example.ui.theme.IndigoSynapse
-import com.example.ui.theme.MetabolicCrtOverlay
 import com.example.ui.theme.NeonFailure
-import com.example.ui.theme.OxytocinOrganic
+import com.example.ui.theme.OrganismSdfBrushHolder
 import com.example.ui.theme.PanelConcrete
-import com.example.ui.theme.RotOlive
-import com.example.ui.theme.SodiumSpotlight
+import com.example.ui.theme.ScarSilver
 import com.example.ui.theme.SubstrateDark
 import com.example.ui.theme.TextMutedRaw
 import com.example.ui.theme.TextPrimaryRaw
-import com.example.ui.theme.metabolicGlitchShader
-import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.sin
 
+/**
+ * Primary Viewport — "O Espelho" (Option C: Aquário Xenoclínico):
+ * - Uncluttered letterbox aquarium framing with zero glitch or CRT scanlines.
+ * - 4-Layer Amphibious Bioluminescent Organism (2-block core + 6-segment spine + 4 second-order filaments
+ *   + local AGSL SDF smooth-union brush on API 33+ when thermalHeadroom < 1.0 + 6-layer LOVOT expressive eyes
+ *   + Adult Gray-Scott Turing dorsal pattern + irreversible dorsal scars).
+ * - 4 Playground Archetypes (Elastic Sphere, Suspended Harmonic Pendulum-Bell, Photosensitive Lever + Light Beam, Micro-Seasons).
+ * - Direct touch kinematics (still hold = warmth, smooth drag over body = pet/oxytocin, abrupt tap on body = adrenaline recoil).
+ * - Hidden 7-tap Modo Deus diagnostic overlay & serene Memorial Archive mode when lifecycleStage == STAGE_MEMORIAL.
+ */
 @Composable
 fun TerrarioScreen(
     frame: RenderFrame,
     genomeId: String,
+    genomeCrcHex: String,
+    lastSavedSha256: String,
+    ringBufferDebugPtrs: Int,
+    audioMuted: Boolean,
+    godModeVisible: Boolean,
     timeSec: Float,
-    onTouchWorld: (Float, Float) -> Unit,
+    onTitleTapped: () -> Unit,
+    onDismissGodMode: () -> Unit,
+    onToggleAudioMuted: () -> Unit,
+    onTouchStill: (Float, Float) -> Unit,
+    onTouchPet: (Float, Float) -> Unit,
+    onTouchJab: (Float, Float) -> Unit,
     onDropFood: (Float, Float) -> Unit,
     onImpulseToy: (Int, Float, Float) -> Unit,
     onToggleSurface: () -> Unit,
     onToggleSleep: () -> Unit,
+    onToggleVigil: () -> Unit,
     onEmitAuditoryCue: (String) -> Unit,
+    onHatchNewLineage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var foodDropArmed by remember { mutableStateOf(false) }
+    var voiceDrawerOpen by remember { mutableStateOf(false) }
     var cueInput by remember { mutableStateOf("") }
-    val canvasCd = stringResource(R.string.cd_turi_canvas)
+    val sdfBrushHolder = remember { OrganismSdfBrushHolder() }
 
-    val crisis = ((frame.driveDiscomfortD * 0.6f) + (frame.cortisol * 0.55f) +
-        (if (frame.isCatatonic) 0.7f else 0f)).coerceIn(0f, 1f)
-    val jitterOffset = if (crisis > 0.45f) sin(timeSec * 37f) * (crisis * 3.5f) else 0f
+    val iecDotColor = when (frame.iecAlertLevel) {
+        TuriConstants.IEC_RED -> NeonFailure
+        TuriConstants.IEC_AMBER -> AmberAtp
+        else -> CyanBio
+    }
+    val isVigilActive = frame.presenceMode != TuriConstants.PRESENCE_NONE || frame.musicActive
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(AbyssBlack)
-            .metabolicGlitchShader(
-                timeSec = timeSec,
-                distress = frame.driveDiscomfortD,
-                cortisol = frame.cortisol,
-                isCatatonic = frame.isCatatonic
-            )
     ) {
-        // Top Raw Telemetry Strip (glitch-reactive to cortisol & hunger)
-        TerrarioHudHeader(
-            frame = frame,
-            genomeId = genomeId,
-            crisis = crisis,
-            jitterX = jitterOffset
-        )
+        // 1. Minimal Uncluttered Clinical Top Bar (Option C)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SubstrateDark)
+                .border(1.dp, BorderHairline)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .clickable(onClick = onTitleTapped)
+                    .padding(vertical = 4.dp)
+                    .testTag("organism_header_title")
+            ) {
+                // Single IEC 60601-1-8 status dot
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(iecDotColor)
+                )
+                Column {
+                    Text(
+                        text = genomeId,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimaryRaw
+                    )
+                    val stageLabel = TuriConstants.STAGE_LABELS.getOrElse(frame.lifecycleStage) { "NEONATO" }
+                    val stateSuffix = when {
+                        frame.lifecycleStage == TuriConstants.STAGE_MEMORIAL -> "MEMORIAL SELADO"
+                        frame.isCatatonic -> "CATATONIA"
+                        frame.isEstivating -> "ESTIVAÇÃO ADPF"
+                        frame.isSleeping -> "SONO STW→LTW"
+                        frame.musicActive -> "MÚSICA PASSIVA"
+                        else -> TuriConstants.SEASON_LABELS.getOrElse(frame.microSeasonPhase) { "EQUILÍBRIO" }
+                    }
+                    Text(
+                        text = "$stageLabel · $stateSuffix",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (frame.iecAlertLevel == TuriConstants.IEC_NOMINAL) TextMutedRaw else iecDotColor
+                    )
+                }
+            }
 
-        // Full-bleed 2D Physics & Generative Organism Habitat ("O Espelho")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                // Silent Vigil Toggle
+                IconButton(
+                    onClick = onToggleVigil,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("vigil_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SelfImprovement,
+                        contentDescription = stringResource(R.string.cd_toggle_vigil),
+                        tint = if (isVigilActive) CyanBio else TextMutedRaw
+                    )
+                }
+                // Bioacoustic Audio Mute Toggle
+                IconButton(
+                    onClick = onToggleAudioMuted,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("audio_mute_button")
+                ) {
+                    Icon(
+                        imageVector = if (audioMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = stringResource(R.string.cd_toggle_audio),
+                        tint = if (audioMuted) TextMutedRaw else TextPrimaryRaw
+                    )
+                }
+            }
+        }
+
+        // 2. Main Aquarium Viewport (or Memorial Archive when lifecycleStage == STAGE_MEMORIAL)
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-                .border(
-                    width = 1.dp,
-                    color = when {
-                        frame.isCatatonic -> NeonFailure
-                        crisis > 0.52f -> NeonFailure.copy(alpha = 0.75f)
-                        frame.spotlightIntensity > 0.45f -> SodiumSpotlight.copy(alpha = 0.65f)
-                        else -> BorderRaw
-                    }
-                )
+                .background(AbyssBlack)
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .semantics { contentDescription = canvasCd }
-                    .testTag("terrario_canvas")
-                    .pointerInput(foodDropArmed) {
-                        detectTapGestures { offset ->
-                            val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.05f, 0.95f)
-                            val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0.08f, 0.92f)
-                            if (foodDropArmed) {
-                                onDropFood(nx, ny)
-                                foodDropArmed = false
-                            } else {
-                                // Check if user tapped Ball, Lever, or Bell directly
-                                val hitToy = findHitToy(frame, nx, ny)
-                                if (hitToy != -1) {
-                                    val pushX = (frame.posX[hitToy] - nx) * 3.2f + 0.25f
-                                    val pushY = (frame.posY[hitToy] - ny) * 3.2f - 0.18f
-                                    onImpulseToy(hitToy, pushX, pushY)
-                                } else {
-                                    onTouchWorld(nx, ny)
+            if (frame.lifecycleStage == TuriConstants.STAGE_MEMORIAL) {
+                MemorialArchiveOverlay(
+                    genomeId = genomeId,
+                    frame = frame,
+                    genomeCrcHex = genomeCrcHex,
+                    onHatchNewLineage = onHatchNewLineage
+                )
+            } else {
+                // Interactive Aquarium Canvas
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("terrario_canvas")
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { tap ->
+                                    val nx = (tap.x / size.width).coerceIn(0.05f, 0.95f)
+                                    val ny = (tap.y / size.height).coerceIn(0.08f, 0.92f)
+                                    val distTuri = hypot(nx - frame.posX[0], ny - frame.posY[0])
+                                    val distBall = hypot(nx - frame.posX[1], ny - frame.posY[1])
+                                    val distLever = hypot(nx - frame.posX[2], ny - frame.posY[2])
+                                    val distBell = hypot(nx - frame.posX[3], ny - frame.posY[3])
+                                    when {
+                                        distBall < 0.11f -> onImpulseToy(TuriConstants.ENTITY_BALL, (nx - frame.posX[1]) * -4.2f, -0.35f)
+                                        distLever < 0.11f -> onImpulseToy(TuriConstants.ENTITY_LEVER, 0f, 0f)
+                                        distBell < 0.11f -> onImpulseToy(TuriConstants.ENTITY_BELL, 0f, 0f)
+                                        distTuri < 0.11f -> onTouchJab(nx, ny) // abrupt poke -> adrenaline recoil
+                                        else -> onTouchStill(nx, ny)
+                                    }
+                                },
+                                onLongPress = { pos ->
+                                    val nx = (pos.x / size.width).coerceIn(0.05f, 0.95f)
+                                    val ny = (pos.y / size.height).coerceIn(0.08f, 0.92f)
+                                    onTouchStill(nx, ny)
+                                }
+                            )
+                        }
+                        .pointerInput(Unit) {
+                            var lastPetEmitX = -1f
+                            var lastPetEmitY = -1f
+                            detectDragGestures(
+                                onDragEnd = {
+                                    lastPetEmitX = -1f
+                                    lastPetEmitY = -1f
+                                }
+                            ) { change, _ ->
+                                val nx = (change.position.x / size.width).coerceIn(0.05f, 0.95f)
+                                val ny = (change.position.y / size.height).coerceIn(0.08f, 0.92f)
+                                val moved = hypot(nx - lastPetEmitX, ny - lastPetEmitY)
+                                if (moved > 0.045f) {
+                                    lastPetEmitX = nx
+                                    lastPetEmitY = ny
+                                    val distTuri = hypot(nx - frame.posX[0], ny - frame.posY[0])
+                                    if (distTuri < 0.22f) {
+                                        onTouchPet(nx, ny)
+                                    } else {
+                                        onTouchStill(nx, ny)
+                                    }
                                 }
                             }
                         }
-                    }
-            ) {
-                drawHabitatFloor(frame, timeSec, crisis)
-                drawSharedAttentionSpotlight(frame, timeSec)
-                drawPlaygroundEntities(frame, timeSec)
-                drawImperfectTuriOrganism(frame, timeSec, crisis)
-                drawTouchAndAcousticWaves(frame)
-            }
+                ) {
+                    drawAquariumEnvironment(frame, timeSec)
+                    drawPlaygroundArchetypes(frame, timeSec)
+                    drawAmphibiousOrganism(frame, sdfBrushHolder, timeSec)
+                }
 
-            // Floating Pre-Verbal Babble & Active Policy Readout inside Habitat
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val stateLabel = when {
-                    frame.isCatatonic -> "CATATONIA // θ_breaker"
-                    frame.isSleeping -> "SONO // STW→LTW"
-                    else -> TuriConstants.POLICY_NAMES[frame.activePolicy.coerceIn(0, TuriConstants.POLICY_COUNT - 1)]
-                }
-                val stateColor = when {
-                    frame.isCatatonic -> NeonFailure
-                    frame.isSleeping -> IndigoSynapse
-                    else -> CyanBio
-                }
-                Text(
-                    text = stateLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = stateColor,
-                    modifier = Modifier
-                        .background(AbyssBlack.copy(alpha = 0.82f))
-                        .border(1.dp, stateColor.copy(alpha = 0.55f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-                if (frame.presenceMode != TuriConstants.PRESENCE_NONE) {
-                    Text(
-                        text = "HOLOFOTE: ${TuriConstants.PRESENCE_LABELS[frame.presenceMode]}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SodiumSpotlight,
+                // Minimal diegetic pre-verbal syllable whisper (no HUD clutter)
+                if (!frame.isEstivating && frame.babbleTimerSec > 2.2f) {
+                    val babble = TuriConstants.resolveBabbleText(frame.babbleCategory, frame.babbleVariant)
+                    Box(
                         modifier = Modifier
-                            .background(AbyssBlack.copy(alpha = 0.82f))
-                            .border(1.dp, SodiumSpotlight.copy(alpha = 0.55f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                            .align(Alignment.TopCenter)
+                            .padding(top = 14.dp)
+                            .background(SubstrateDark.copy(alpha = 0.72f), RoundedCornerShape(4.dp))
+                            .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = babble,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (frame.isCatatonic) NeonFailure else CyanBio
+                        )
+                    }
                 }
-            }
 
-            // Pre-Verbal Vocalization Bubble (Bottom-left of habitat)
-            if (frame.currentBabble.isNotEmpty()) {
-                Text(
-                    text = "» ${frame.currentBabble}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (crisis > 0.55f) NeonFailure else CyanBio,
+                // Minimal bottom-left clinical micro-telemetry pill (tabular mono, quiet)
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(10.dp)
-                        .background(AbyssBlack.copy(alpha = 0.84f))
-                        .border(1.dp, BorderRaw)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-            }
-
-            // Surface Friction Indicator (Bottom-right of habitat)
-            Text(
-                text = if (frame.isIceSurface) "SOLO: GELO μ=0.04" else "SOLO: MUSGO μ=0.24",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (frame.isIceSurface) CyanBio else TextMutedRaw,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(10.dp)
-                    .background(AbyssBlack.copy(alpha = 0.80f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-
-            // CRT / Dither / Glitch Overlay
-            MetabolicCrtOverlay(
-                timeSec = timeSec,
-                distress = frame.driveDiscomfortD,
-                cortisol = frame.cortisol,
-                isCatatonic = frame.isCatatonic
-            )
-        }
-
-        // Physical Controls Strip (Zero gamified Skinner buttons!)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            HabitatActionChip(
-                label = if (foodDropArmed) "TOQUE CHÃO" else "PELOTA",
-                icon = Icons.Filled.Grain,
-                active = foodDropArmed,
-                accent = AmberAtp,
-                cd = stringResource(R.string.cd_feed_action),
-                testTag = "action_feed_button",
-                onClick = { foodDropArmed = !foodDropArmed },
-                modifier = Modifier.weight(1f)
-            )
-            HabitatActionChip(
-                label = "IMPULSO",
-                icon = Icons.Filled.SportsBaseball,
-                active = false,
-                accent = IndigoSynapse,
-                cd = stringResource(R.string.cd_toy_action),
-                testTag = "action_toy_button",
-                onClick = {
-                    val angle = (timeSec * 3.7f)
-                    onImpulseToy(TuriConstants.ENTITY_BALL, cos(angle) * 0.52f, sin(angle) * 0.52f)
-                },
-                modifier = Modifier.weight(1f)
-            )
-            HabitatActionChip(
-                label = if (frame.isIceSurface) "GELO" else "MUSGO",
-                icon = if (frame.isIceSurface) Icons.Filled.AcUnit else Icons.Filled.Terrain,
-                active = frame.isIceSurface,
-                accent = CyanBio,
-                cd = stringResource(R.string.cd_surface_action),
-                testTag = "action_surface_button",
-                onClick = onToggleSurface,
-                modifier = Modifier.weight(1f)
-            )
-            HabitatActionChip(
-                label = if (frame.isSleeping) "ACORDAR" else "SONO",
-                icon = if (frame.isSleeping) Icons.Filled.WbSunny else Icons.Filled.Bedtime,
-                active = frame.isSleeping,
-                accent = IndigoSynapse,
-                cd = stringResource(R.string.cd_sleep_action),
-                testTag = "action_sleep_button",
-                onClick = onToggleSleep,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // Organic Auditory Cue Input (Enters strictly as acoustic wave in Markov Blanket)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 10.dp, bottom = 8.dp, top = 2.dp)
-                .background(SubstrateDark)
-                .border(1.dp, BorderRaw)
-                .padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "AR //",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMutedRaw
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                if (cueInput.isEmpty()) {
+                        .padding(12.dp)
+                        .background(SubstrateDark.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
+                        .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val atpColor = if (frame.atp < 0.25f) NeonFailure else if (frame.atp < 0.42f) AmberAtp else TextPrimaryRaw
                     Text(
-                        text = "Emitir som/palavra no terrário (coocorrência orgânica)...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextMutedRaw.copy(alpha = 0.65f),
-                        maxLines = 1
+                        text = "ATP ${(frame.atp * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = atpColor
+                    )
+                    Text(
+                        text = "D(H) ${"%.2f".format(frame.driveDiscomfortD)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMutedRaw
+                    )
+                    Text(
+                        text = "LP ${"%+.2f".format(frame.learningProgressLP)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (frame.learningProgressLP > 0.04f) CyanBio else TextMutedRaw
                     )
                 }
-                BasicTextField(
+
+                // Hidden 7-Tap Modo Deus Monochrome Diagnostic Overlay
+                if (godModeVisible) {
+                    ModoDeusOverlay(
+                        frame = frame,
+                        genomeCrcHex = genomeCrcHex,
+                        lastSavedSha256 = lastSavedSha256,
+                        ringBufferDebugPtrs = ringBufferDebugPtrs,
+                        onDismiss = onDismissGodMode,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                    )
+                }
+            }
+        }
+
+        // 3. Optional Collapsible Pre-Verbal Auditory Cue Drawer
+        if (voiceDrawerOpen && frame.lifecycleStage != TuriConstants.STAGE_MEMORIAL) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SubstrateDark)
+                    .border(1.dp, BorderHairline)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
                     value = cueInput,
                     onValueChange = { cueInput = it.take(18) },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.labelLarge.copy(color = TextPrimaryRaw),
-                    cursorBrush = SolidColor(CyanBio),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(
-                        onSend = {
-                            if (cueInput.isNotBlank()) {
-                                onEmitAuditoryCue(cueInput)
-                                cueInput = ""
-                            }
-                        }
+                    placeholder = {
+                        Text(
+                            text = "Palavra no habitat (ex: bola, luz, sino)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMutedRaw
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimaryRaw),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = CyanBio,
+                        unfocusedBorderColor = BorderRaw,
+                        cursorColor = CyanBio
                     ),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp)
+                        .weight(1f)
                         .testTag("auditory_cue_input")
                 )
+                Button(
+                    onClick = {
+                        if (cueInput.isNotBlank()) {
+                            onEmitAuditoryCue(cueInput)
+                            cueInput = ""
+                            voiceDrawerOpen = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanBio, contentColor = AbyssBlack),
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier
+                        .height(50.dp)
+                        .testTag("send_auditory_cue_button")
+                ) {
+                    Text("EMITIR", style = MaterialTheme.typography.labelMedium)
+                }
             }
-            IconButton(
-                onClick = {
-                    if (cueInput.isNotBlank()) {
-                        onEmitAuditoryCue(cueInput)
-                        cueInput = ""
-                    }
-                },
+        }
+
+        // 4. Clean Compact Action Strip (strictly 4 tactile laboratory controls, >=48dp targets)
+        if (frame.lifecycleStage != TuriConstants.STAGE_MEMORIAL) {
+            Row(
                 modifier = Modifier
-                    .size(48.dp)
-                    .testTag("send_auditory_cue_button")
+                    .fillMaxWidth()
+                    .background(SubstrateDark)
+                    .border(1.dp, BorderHairline)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = stringResource(R.string.cd_send_signal),
-                    tint = if (cueInput.isNotBlank()) CyanBio else TextMutedRaw
+                ClinicalActionPill(
+                    label = "NUTRIR",
+                    icon = Icons.Filled.Restaurant,
+                    active = false,
+                    accent = AmberAtp,
+                    testTag = "action_drop_food",
+                    onClick = { onDropFood(0.50f, 0.28f) },
+                    modifier = Modifier.weight(1f)
+                )
+                ClinicalActionPill(
+                    label = if (frame.isIceSurface) "GELO" else "MUSGO",
+                    icon = Icons.Filled.Grain,
+                    active = frame.isIceSurface,
+                    accent = CyanBio,
+                    testTag = "action_toggle_surface",
+                    onClick = onToggleSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                ClinicalActionPill(
+                    label = if (frame.isSleeping) "ACORDAR" else "SONO",
+                    icon = if (frame.isSleeping) Icons.Filled.WbSunny else Icons.Filled.Nightlight,
+                    active = frame.isSleeping,
+                    accent = IndigoSynapse,
+                    testTag = "action_toggle_sleep",
+                    onClick = onToggleSleep,
+                    modifier = Modifier.weight(1f)
+                )
+                ClinicalActionPill(
+                    label = "VOZ",
+                    icon = Icons.Filled.GraphicEq,
+                    active = voiceDrawerOpen,
+                    accent = CyanBio,
+                    testTag = "action_toggle_voice",
+                    onClick = { voiceDrawerOpen = !voiceDrawerOpen },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -361,414 +452,579 @@ fun TerrarioScreen(
 }
 
 @Composable
-private fun TerrarioHudHeader(
-    frame: RenderFrame,
-    genomeId: String,
-    crisis: Float,
-    jitterX: Float
+private fun ClinicalActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    active: Boolean,
+    accent: Color,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val tint = if (active) accent else TextPrimaryRaw
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .background(if (active) accent.copy(alpha = 0.14f) else PanelConcrete, RoundedCornerShape(4.dp))
+            .border(1.dp, if (active) accent else BorderHairline, RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun ModoDeusOverlay(
+    frame: RenderFrame,
+    genomeCrcHex: String,
+    lastSavedSha256: String,
+    ringBufferDebugPtrs: Int,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val headPtr = (ringBufferDebugPtrs ushr 16) and 0xFFFF
+    val tailPtr = ringBufferDebugPtrs and 0xFFFF
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(SubstrateDark)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+        modifier = modifier
+            .width(230.dp)
+            .background(AbyssBlack.copy(alpha = 0.92f), RoundedCornerShape(4.dp))
+            .border(1.dp, TextMutedRaw, RoundedCornerShape(4.dp))
+            .padding(10.dp)
+            .testTag("modo_deus_overlay"),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "$genomeId  //  ${"%.1f".format(frame.ageMinutes)}m",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (crisis > 0.55f) NeonFailure else TextPrimaryRaw
-            )
-            Text(
-                text = "LP(t) ${if (frame.learningProgressLP >= 0) "+" else ""}${"%.3f".format(frame.learningProgressLP)}",
-                style = MaterialTheme.typography.labelLarge,
-                color = IndigoSynapse
-            )
+            Text("MODO DEUS // RAW", style = MaterialTheme.typography.labelSmall, color = TextPrimaryRaw)
+            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = "Fechar diagnóstico", tint = TextMutedRaw, modifier = Modifier.size(16.dp))
+            }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            RawBiochemMiniBar("ATP", frame.atp, if (frame.atp < 0.28f) NeonFailure else AmberAtp, Modifier.weight(1f))
-            RawBiochemMiniBar("D(Ht)", frame.driveDiscomfortD, if (frame.driveDiscomfortD > 0.52f) NeonFailure else CyanBio, Modifier.weight(1f))
-            RawBiochemMiniBar("CORT", frame.cortisol, if (frame.cortisol > 0.55f) NeonFailure else RotOlive, Modifier.weight(1f))
-            RawBiochemMiniBar("OXIT", frame.oxytocin, OxytocinOrganic, Modifier.weight(1f))
-        }
+        Text("TICK: ${frame.tick} | SIM: ${frame.targetSimHz}Hz | FPS: ${frame.targetFps}", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+        Text("ADPF HEADROOM: ${"%.2f".format(frame.thermalHeadroom)}", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+        Text("RING PTR: H=$headPtr T=$tailPtr", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+        Text("INTEGRITY: ${(frame.structuralIntegrity * 100).toInt()}% | SCAR: 0x${frame.scarMask.toString(16)}", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+        Text("CRC32: $genomeCrcHex", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+        Text("SHA256: ${lastSavedSha256.take(10)}...", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+        Text("CLOCK TAMPER: ${frame.tamperDetectedCount}", style = MaterialTheme.typography.labelSmall, color = if (frame.tamperDetectedCount > 0) AmberAtp else TextMutedRaw)
     }
 }
 
 @Composable
-private fun RawBiochemMiniBar(
-    label: String,
-    value: Float,
-    color: Color,
-    modifier: Modifier = Modifier
+private fun MemorialArchiveOverlay(
+    genomeId: String,
+    frame: RenderFrame,
+    genomeCrcHex: String,
+    onHatchNewLineage: () -> Unit
 ) {
-    val clamped = value.coerceIn(0f, 1f)
-    Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
-            Text(text = "${(clamped * 100).toInt()}", style = MaterialTheme.typography.labelSmall, color = color)
-        }
-        Spacer(modifier = Modifier.height(2.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(PanelConcrete)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(clamped)
-                    .height(4.dp)
-                    .background(color)
-            )
-        }
-    }
-}
-
-@Composable
-private fun HabitatActionChip(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    active: Boolean,
-    accent: Color,
-    cd: String,
-    testTag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .height(48.dp)
-            .background(if (active) accent.copy(alpha = 0.22f) else PanelConcrete)
-            .border(1.dp, if (active) accent else BorderRaw)
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-            .padding(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AbyssBlack)
+            .padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = icon,
-            contentDescription = cd,
-            tint = if (active) accent else TextPrimaryRaw,
-            modifier = Modifier.size(16.dp)
+            imageVector = Icons.Filled.DarkMode,
+            contentDescription = "Arquivo Memorial",
+            tint = ScarSilver,
+            modifier = Modifier.size(40.dp)
         )
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(Modifier.height(14.dp))
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (active) accent else TextPrimaryRaw,
-            maxLines = 1
+            text = "ARQUIVO MEMORIAL // $genomeId",
+            style = MaterialTheme.typography.titleLarge,
+            color = TextPrimaryRaw
         )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Ciclo vital encerrado aos ${"%.1f".format(frame.ageMinutes / 1440.0)} dias. " +
+                "${frame.sleepCyclesCompleted} ciclos de sono consolidados · ${frame.scarCount} cicatriz(es) preservadas.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextMutedRaw
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "GENOMA BINÁRIO CRC-32: $genomeCrcHex",
+            style = MaterialTheme.typography.labelSmall,
+            color = ScarSilver
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = onHatchNewLineage,
+            colors = ButtonDefaults.buttonColors(containerColor = CyanBio, contentColor = AbyssBlack),
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier
+                .height(50.dp)
+                .testTag("hatch_new_lineage_button")
+        ) {
+            Text("ECLODIR NOVA LINHAGEM (PRESERVAR TAXONOMIA)", style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
-private fun findHitToy(frame: RenderFrame, nx: Float, ny: Float): Int {
-    for (id in 1..TuriConstants.ENTITY_BELL) {
-        if (!frame.entityActive[id]) continue
-        val d = hypot(frame.posX[id] - nx, frame.posY[id] - ny)
-        if (d < frame.radius[id] + 0.07f) return id
-    }
-    return -1
-}
+// ============================================================================
+// Procedural Aquarium & 4-Layer Amphibious Organism Renderer (Zero Allocation)
+// ============================================================================
 
-private fun DrawScope.drawHabitatFloor(frame: RenderFrame, timeSec: Float, crisis: Float) {
-    // Raw dark substrate background
-    val bgTop = if (frame.isIceSurface) Color(0xFF0A131C) else Color(0xFF080B0F)
-    val bgBot = if (frame.isIceSurface) Color(0xFF0F1D29) else Color(0xFF0D1114)
+private fun DrawScope.drawAquariumEnvironment(frame: RenderFrame, timeSec: Float) {
+    val w = size.width
+    val h = size.height
+
+    // Deep abyssal clinical vignette
+    val bgCenter = if (frame.isIceSurface) Color(0xFF0B1420) else Color(0xFF090F17)
     drawRect(
-        brush = Brush.verticalGradient(listOf(bgTop, bgBot)),
-        size = size
+        brush = Brush.radialGradient(
+            colors = listOf(bgCenter, AbyssBlack),
+            center = Offset(w * 0.5f, h * 0.48f),
+            radius = maxOf(w, h) * 0.72f
+        )
     )
 
-    // Raw concrete / ice fracture grid
-    val gridColor = if (frame.isIceSurface) CyanBio.copy(alpha = 0.11f) else BorderRaw.copy(alpha = 0.30f)
-    val step = size.width / 8f
-    var x = step
-    while (x < size.width) {
-        drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-        x += step
-    }
-    var y = step
-    while (y < size.height) {
-        drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-        y += step
+    // Subtle calibration hairlines (1px laboratory grid margins)
+    val gridColor = BorderHairline.copy(alpha = 0.45f)
+    val marginX = w * 0.04f
+    val marginY = h * 0.06f
+    drawLine(gridColor, Offset(marginX, marginY), Offset(w - marginX, marginY), 1f)
+    drawLine(gridColor, Offset(marginX, h - marginY), Offset(w - marginX, h - marginY), 1f)
+
+    // Shared Attention / Music spotlight halo
+    if (frame.spotlightIntensity > 0.25f) {
+        val haloColor = if (frame.musicActive) IndigoSynapse else CyanBio
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(haloColor.copy(alpha = 0.14f * frame.spotlightIntensity), Color.Transparent),
+                center = Offset(w * 0.5f, h * 0.48f),
+                radius = min(w, h) * 0.45f
+            ),
+            radius = min(w, h) * 0.45f,
+            center = Offset(w * 0.5f, h * 0.48f)
+        )
     }
 
-    // Dithering moss / crack specks on floor
-    val speckColor = if (crisis > 0.55f) RotOlive.copy(alpha = 0.25f) else BorderRaw.copy(alpha = 0.45f)
-    for (i in 0 until 28) {
-        val sx = ((sin(i * 12.9898f) * 43758.5453f) % 1f).let { if (it < 0f) it + 1f else it } * size.width
-        val sy = ((sin(i * 78.233f) * 19341.123f) % 1f).let { if (it < 0f) it + 1f else it } * size.height
-        val sSize = if (i % 3 == 0) 3.5f else 2f
-        drawRect(speckColor, Offset(sx, sy), Size(sSize, sSize))
+    // Archetype 3: Warm Light Beam cast by Photosensitive Lever
+    if (frame.lightBeamActive) {
+        val leverPos = Offset(frame.posX[TuriConstants.ENTITY_LEVER] * w, frame.posY[TuriConstants.ENTITY_LEVER] * h)
+        val beamTarget = Offset(frame.lightBeamX * w, frame.lightBeamY * h)
+        val conePath = Path().apply {
+            moveTo(leverPos.x, leverPos.y)
+            lineTo(beamTarget.x - 52f, beamTarget.y - 42f)
+            lineTo(beamTarget.x + 52f, beamTarget.y + 42f)
+            close()
+        }
+        drawPath(
+            path = conePath,
+            brush = Brush.linearGradient(
+                colors = listOf(AmberAtp.copy(alpha = 0.26f), AmberAtp.copy(alpha = 0.04f)),
+                start = leverPos,
+                end = beamTarget
+            )
+        )
+        drawCircle(
+            color = AmberAtp.copy(alpha = 0.18f),
+            radius = min(w, h) * 0.11f,
+            center = beamTarget
+        )
+    }
+
+    // Micro-Season visual hint (Condensation fine droplets on glass edge)
+    if (frame.microSeasonPhase == TuriConstants.SEASON_CONDENSATION) {
+        for (i in 0 until 10) {
+            val dx = ((i * 97 + 19) % 100) / 100f * w
+            val dy = (((i * 53 + (timeSec * 4f).toInt()) % 100) / 100f) * h
+            drawCircle(
+                color = CyanBio.copy(alpha = 0.14f),
+                radius = 2.2f,
+                center = Offset(dx, dy)
+            )
+        }
+    }
+
+    // Touch warmth ripple
+    if (frame.touchWarmthRipple > 0.02f) {
+        val rCenter = Offset(frame.touchRippleX * w, frame.touchRippleY * h)
+        val rRadius = (1f - frame.touchWarmthRipple) * min(w, h) * 0.18f + 12f
+        drawCircle(
+            color = CyanBio.copy(alpha = frame.touchWarmthRipple * 0.45f),
+            radius = rRadius,
+            center = rCenter,
+            style = Stroke(width = 1.6f)
+        )
     }
 }
 
-private fun DrawScope.drawSharedAttentionSpotlight(frame: RenderFrame, timeSec: Float) {
-    if (frame.spotlightIntensity <= 0.12f) return
-    val flicker = 0.94f + 0.06f * sin(timeSec * 17f)
-    val alpha = (frame.spotlightIntensity * 0.28f * flicker).coerceIn(0f, 0.34f)
-    val center = Offset(size.width * 0.50f, size.height * 0.46f)
+private fun DrawScope.drawPlaygroundArchetypes(frame: RenderFrame, timeSec: Float) {
+    val w = size.width
+    val h = size.height
+    val minDim = min(w, h)
+
+    // Archetype 1: Elastic Sphere
+    if (frame.entityActive[TuriConstants.ENTITY_BALL]) {
+        val cx = frame.posX[TuriConstants.ENTITY_BALL] * w
+        val cy = frame.posY[TuriConstants.ENTITY_BALL] * h
+        val r = frame.radius[TuriConstants.ENTITY_BALL] * minDim
+        val pulse = frame.entityPulse[TuriConstants.ENTITY_BALL]
+        drawCircle(
+            color = CyanBio.copy(alpha = 0.16f + pulse * 0.25f),
+            radius = r * (1.25f + pulse * 0.2f),
+            center = Offset(cx, cy)
+        )
+        drawCircle(
+            color = PanelConcrete,
+            radius = r,
+            center = Offset(cx, cy)
+        )
+        drawCircle(
+            color = CyanBio.copy(alpha = 0.85f),
+            radius = r,
+            center = Offset(cx, cy),
+            style = Stroke(width = 2.2f)
+        )
+    }
+
+    // Archetype 3: Photosensitive Lever
+    if (frame.entityActive[TuriConstants.ENTITY_LEVER]) {
+        val cx = frame.posX[TuriConstants.ENTITY_LEVER] * w
+        val cy = frame.posY[TuriConstants.ENTITY_LEVER] * h
+        val r = frame.radius[TuriConstants.ENTITY_LEVER] * minDim
+        val activeColor = if (frame.lightBeamActive) AmberAtp else TextMutedRaw
+        drawCircle(color = PanelConcrete, radius = r * 0.85f, center = Offset(cx, cy))
+        drawCircle(color = activeColor, radius = r * 0.85f, center = Offset(cx, cy), style = Stroke(2f))
+        val armAngle = if (frame.leverState > 0.5f) -0.6f else 0.6f
+        val tip = Offset(cx + cos(armAngle) * r * 1.25f, cy + sin(armAngle) * r * 1.25f)
+        drawLine(activeColor, Offset(cx, cy), tip, strokeWidth = 4f, cap = StrokeCap.Round)
+        drawCircle(activeColor, radius = 5.5f, center = tip)
+    }
+
+    // Archetype 2: Suspended Harmonic Pendulum-Bell
+    if (frame.entityActive[TuriConstants.ENTITY_BELL]) {
+        val anchor = Offset(0.80f * w, 0.06f * h)
+        val cx = frame.posX[TuriConstants.ENTITY_BELL] * w
+        val cy = frame.posY[TuriConstants.ENTITY_BELL] * h
+        val r = frame.radius[TuriConstants.ENTITY_BELL] * minDim * 0.82f
+        val res = frame.bellResonance
+        drawLine(BorderRaw, anchor, Offset(cx, cy), strokeWidth = 1.8f)
+        if (res > 0.05f) {
+            drawCircle(
+                color = IndigoSynapse.copy(alpha = res * 0.45f),
+                radius = r * (1.2f + (1f - res) * 1.4f),
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.6f)
+            )
+        }
+        drawCircle(color = PanelConcrete, radius = r, center = Offset(cx, cy))
+        drawCircle(
+            color = if (res > 0.1f) IndigoSynapse else TextMutedRaw,
+            radius = r,
+            center = Offset(cx, cy),
+            style = Stroke(width = 2.2f)
+        )
+    }
+
+    // Nutrient Pellets
+    for (slot in TuriConstants.FIRST_FOOD_SLOT until TuriConstants.MAX_ENTITIES) {
+        if (!frame.entityActive[slot]) continue
+        val cx = frame.posX[slot] * w
+        val cy = frame.posY[slot] * h
+        val r = frame.radius[slot] * minDim * 0.65f
+        val glow = 0.7f + sin(timeSec * 3f + slot) * 0.15f
+        drawCircle(color = AmberAtp.copy(alpha = 0.22f * glow), radius = r * 1.9f, center = Offset(cx, cy))
+        drawCircle(color = AmberAtp, radius = r, center = Offset(cx, cy))
+    }
+}
+
+private fun DrawScope.drawAmphibiousOrganism(
+    frame: RenderFrame,
+    sdfBrushHolder: OrganismSdfBrushHolder,
+    timeSec: Float
+) {
+    val w = size.width
+    val h = size.height
+    val minDim = min(w, h)
+
+    val stageScale = when (frame.lifecycleStage) {
+        TuriConstants.STAGE_NEONATE -> 0.80f
+        TuriConstants.STAGE_JUVENILE -> 0.92f
+        TuriConstants.STAGE_ADULT -> 1.00f
+        else -> 0.96f
+    }
+
+    val breath = sin(frame.breathPhase) * 0.045f
+    val headCenter = Offset(frame.headX * w, frame.headY * h)
+    val torsoCenter = Offset(frame.torsoX * w, frame.torsoY * h)
+    val headR = minDim * 0.072f * stageScale * (1f + breath * 0.6f)
+    val torsoR = minDim * 0.088f * stageScale * (1f + breath)
+
+    // Clinical bioluminescent hue strictly modulated by biological state (Option C + IEC discipline)
+    val bodyCoreColor = when {
+        frame.isCatatonic -> Color(0xFF473642)
+        frame.isEstivating -> Color(0xFF3E4A56)
+        frame.cortisol > 0.62f -> Color(0xFF8C3A45)
+        frame.isSleeping -> Color(0xFF28557A)
+        else -> Color(0xFF1F7D96)
+    }
+    val rimColor = when {
+        frame.isCatatonic -> NeonFailure.copy(alpha = 0.72f)
+        frame.atp < 0.25f -> AmberAtp.copy(alpha = 0.82f)
+        frame.musicActive -> IndigoSynapse.copy(alpha = 0.88f)
+        else -> CyanBio.copy(alpha = 0.88f)
+    }
+
+    // 1. 4 Sensory Filaments (2nd-order spring curves drawn behind head/torso)
+    for (f in 0 until TuriConstants.FILAMENT_COUNT) {
+        val anchor = if (f < 2) headCenter else torsoCenter
+        val tip = Offset(frame.filamentTipsX[f] * w, frame.filamentTipsY[f] * h)
+        val mid = Offset((anchor.x + tip.x) * 0.5f, (anchor.y + tip.y) * 0.5f - 8f)
+        val path = Path().apply {
+            moveTo(anchor.x, anchor.y)
+            quadraticTo(mid.x, mid.y, tip.x, tip.y)
+        }
+        drawPath(
+            path = path,
+            color = rimColor.copy(alpha = 0.55f),
+            style = Stroke(width = if (f < 2) 3.2f else 2.5f, cap = StrokeCap.Round)
+        )
+        drawCircle(
+            color = rimColor.copy(alpha = 0.85f),
+            radius = if (f < 2) 4.2f else 3.2f,
+            center = tip
+        )
+    }
+
+    // 2. 6-Segment Articulated Spine Tail
+    var prevPt = torsoCenter
+    for (i in 0 until TuriConstants.SPINE_SEGMENTS) {
+        val segPt = Offset(frame.spineX[i] * w, frame.spineY[i] * h)
+        val frac = 1f - (i.toFloat() / TuriConstants.SPINE_SEGMENTS)
+        val segR = torsoR * (0.58f * frac + 0.14f)
+        drawLine(
+            color = bodyCoreColor.copy(alpha = 0.75f),
+            start = prevPt,
+            end = segPt,
+            strokeWidth = segR * 1.55f,
+            cap = StrokeCap.Round
+        )
+        drawCircle(
+            color = bodyCoreColor.copy(alpha = 0.85f),
+            radius = segR,
+            center = segPt
+        )
+        drawCircle(
+            color = rimColor.copy(alpha = 0.35f * frac),
+            radius = segR,
+            center = segPt,
+            style = Stroke(width = 1.4f)
+        )
+        prevPt = segPt
+    }
+
+    // 3. 2-Block + Spine Smooth-Union Core (Local AGSL SDF Brush on API 33+ when thermalHeadroom < 1.0, else Canvas translucent)
+    val turingMaturity = ((frame.sleepCyclesCompleted / 4f) + frame.lifecycleStage * 0.25f).coerceIn(0f, 1f)
+    val sdfBrush = if (frame.thermalHeadroom < 1.00f) {
+        sdfBrushHolder.updateAndGetBrush(
+            headX = headCenter.x,
+            headY = headCenter.y,
+            torsoX = torsoCenter.x,
+            torsoY = torsoCenter.y,
+            tail1X = frame.spineX[1] * w,
+            tail1Y = frame.spineY[1] * h,
+            tail2X = frame.spineX[3] * w,
+            tail2Y = frame.spineY[3] * h,
+            tail3X = frame.spineX[5] * w,
+            tail3Y = frame.spineY[5] * h,
+            headR = headR,
+            torsoR = torsoR,
+            tailR = torsoR * 0.44f,
+            glow = if (frame.isSleeping) 0.45f else 0.85f,
+            turingPhase = turingMaturity,
+            turingSeed = (frame.turingSeed and 0xFFFFL).toFloat() * 0.001f,
+            baseR = bodyCoreColor.red,
+            baseG = bodyCoreColor.green,
+            baseB = bodyCoreColor.blue,
+            coreR = rimColor.red,
+            coreG = rimColor.green,
+            coreB = rimColor.blue
+        )
+    } else {
+        null
+    }
+
+    // Soft local subsurface glow
+    val bodyMid = Offset((headCenter.x + torsoCenter.x) * 0.5f, (headCenter.y + torsoCenter.y) * 0.5f)
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(
-                SodiumSpotlight.copy(alpha = alpha),
-                SodiumSpotlight.copy(alpha = alpha * 0.35f),
-                Color.Transparent
-            ),
-            center = center,
-            radius = size.minDimension * 0.62f
+            colors = listOf(rimColor.copy(alpha = 0.18f), Color.Transparent),
+            center = bodyMid,
+            radius = torsoR * 2.2f
         ),
-        radius = size.minDimension * 0.62f,
-        center = center
+        radius = torsoR * 2.2f,
+        center = bodyMid
     )
-}
 
-private fun DrawScope.drawPlaygroundEntities(frame: RenderFrame, timeSec: Float) {
-    val minDim = size.minDimension
-    for (i in 1 until TuriConstants.MAX_ENTITIES) {
-        if (!frame.entityActive[i]) continue
-        val cx = frame.posX[i] * size.width
-        val cy = frame.posY[i] * size.height
-        val r = frame.radius[i] * minDim
-        val pulse = frame.entityPulse[i]
+    if (sdfBrush != null) {
+        // Compute tight local bounding box around head, torso, and spine (never full-screen!)
+        var minX = min(headCenter.x, torsoCenter.x)
+        var maxX = maxOf(headCenter.x, torsoCenter.x)
+        var minY = min(headCenter.y, torsoCenter.y)
+        var maxY = maxOf(headCenter.y, torsoCenter.y)
+        for (i in 0 until TuriConstants.SPINE_SEGMENTS) {
+            val sx = frame.spineX[i] * w
+            val sy = frame.spineY[i] * h
+            if (sx < minX) minX = sx
+            if (sx > maxX) maxX = sx
+            if (sy < minY) minY = sy
+            if (sy > maxY) maxY = sy
+        }
+        val pad = torsoR * 1.9f
+        val left = (minX - pad).coerceAtLeast(0f)
+        val top = (minY - pad).coerceAtLeast(0f)
+        val right = (maxX + pad).coerceAtMost(w)
+        val bottom = (maxY + pad).coerceAtMost(h)
+        drawRect(
+            brush = sdfBrush,
+            topLeft = Offset(left, top),
+            size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(1f), (bottom - top).coerceAtLeast(1f))
+        )
+    } else {
+        // High-polish layered amphibious fallback (API 24..32 or ADPF headroom >= 1.00)
+        drawLine(
+            color = bodyCoreColor,
+            start = torsoCenter,
+            end = headCenter,
+            strokeWidth = (headR + torsoR) * 0.88f,
+            cap = StrokeCap.Round
+        )
+        drawCircle(color = bodyCoreColor, radius = torsoR, center = torsoCenter)
+        drawCircle(color = bodyCoreColor, radius = headR, center = headCenter)
+        drawCircle(color = rimColor.copy(alpha = 0.55f), radius = torsoR, center = torsoCenter, style = Stroke(2f))
+        drawCircle(color = rimColor.copy(alpha = 0.65f), radius = headR, center = headCenter, style = Stroke(2f))
+    }
 
-        when (frame.entityAffordance[i]) {
-            TuriConstants.AFFORDANCE_EDIBLE -> {
-                // Warm ATP/Glucose metabolic pellet cluster
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(AmberAtp.copy(alpha = 0.5f), Color.Transparent),
-                        center = Offset(cx, cy),
-                        radius = r * 2.2f
-                    ),
-                    radius = r * 2.2f,
-                    center = Offset(cx, cy)
-                )
-                drawCircle(AmberAtp, radius = r, center = Offset(cx, cy))
-                drawCircle(AbyssBlack, radius = r * 0.32f, center = Offset(cx - r * 0.22f, cy - r * 0.15f))
-            }
-
-            TuriConstants.AFFORDANCE_BOUNCY_TOY -> {
-                // Electric indigo ball
-                drawCircle(
-                    color = IndigoSynapse.copy(alpha = 0.28f + pulse * 0.35f),
-                    radius = r * (1.45f + pulse * 0.4f),
-                    center = Offset(cx, cy)
-                )
-                drawCircle(IndigoSynapse, radius = r, center = Offset(cx, cy))
-                drawCircle(
-                    color = CyanBio,
-                    radius = r * 0.65f,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 2.5f)
-                )
-            }
-
-            TuriConstants.AFFORDANCE_MECHANICAL_LEVER -> {
-                val leverColor = if (frame.leverState > 0.5f) AmberAtp else TextMutedRaw
-                drawRect(
-                    color = PanelConcrete,
-                    topLeft = Offset(cx - r, cy - r * 0.6f),
-                    size = Size(r * 2f, r * 1.2f)
-                )
-                drawRect(
-                    color = leverColor,
-                    topLeft = Offset(cx - r, cy - r * 0.6f),
-                    size = Size(r * 2f, r * 1.2f),
-                    style = Stroke(width = 2f)
-                )
-                val armAngle = if (frame.leverState > 0.5f) -0.65f else -2.45f
-                val tipX = cx + cos(armAngle) * r * 1.45f
-                val tipY = cy + sin(armAngle) * r * 1.45f
-                drawLine(leverColor, Offset(cx, cy), Offset(tipX, tipY), strokeWidth = 5f)
-                drawCircle(leverColor, radius = 6f, center = Offset(tipX, tipY))
-            }
-
-            TuriConstants.AFFORDANCE_RESONANT_BELL -> {
-                val bellCol = if (frame.bellResonance > 0.1f) CyanBio else TextMutedRaw
-                if (frame.bellResonance > 0.05f) {
-                    val ringR = r * (1.5f + (1f - frame.bellResonance) * 4.5f)
+    // Adult/Juvenile Dorsal Gray-Scott Turing Pattern (emerges across real sleep cycles!)
+    if (frame.sleepCyclesCompleted > 0 || frame.lifecycleStage >= TuriConstants.STAGE_JUVENILE) {
+        val maturity = ((frame.sleepCyclesCompleted / 4f) + frame.lifecycleStage * 0.25f).coerceIn(0.25f, 1f)
+        for (gy in 0 until TuriConstants.TURING_GRID_DIM) {
+            for (gx in 0 until TuriConstants.TURING_GRID_DIM) {
+                val v = frame.turingPatternGrid[gy * TuriConstants.TURING_GRID_DIM + gx]
+                if (v > 0.16f) {
+                    val ox = ((gx - 3.5f) / 4.2f) * torsoR * 0.72f
+                    val oy = ((gy - 3.5f) / 4.2f) * torsoR * 0.72f
                     drawCircle(
-                        color = CyanBio.copy(alpha = frame.bellResonance * 0.65f),
-                        radius = ringR,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 2f)
+                        color = CyanBio.copy(alpha = (v * 0.42f * maturity).coerceIn(0f, 0.45f)),
+                        radius = torsoR * 0.11f,
+                        center = Offset(torsoCenter.x + ox, torsoCenter.y + oy)
                     )
                 }
-                drawCircle(PanelConcrete, radius = r, center = Offset(cx, cy))
-                drawCircle(bellCol, radius = r, center = Offset(cx, cy), style = Stroke(width = 3f))
-                val clapperX = cx + sin(timeSec * 28f) * r * 0.3f * frame.bellResonance
-                drawCircle(SodiumSpotlight, radius = r * 0.28f, center = Offset(clapperX, cy + r * 0.15f))
             }
         }
     }
-}
 
-private fun DrawScope.drawImperfectTuriOrganism(frame: RenderFrame, timeSec: Float, crisis: Float) {
-    val cx = frame.posX[0] * size.width
-    val cy = frame.posY[0] * size.height
-    val baseR = frame.radius[0] * size.minDimension * (if (frame.isCatatonic) 0.78f else 1.0f)
-
-    // Biological breathing speed coupled to ATP, sleep, and adrenaline
-    val breathFreq = when {
-        frame.isCatatonic -> 0.8f
-        frame.isSleeping -> 1.1f
-        else -> 2.4f + frame.adrenaline * 4.5f
-    }
-    val breathScale = 1f + sin(timeSec * breathFreq) * (if (frame.isSleeping) 0.07f else 0.05f)
-
-    // Color decays into olive-rot under loneliness / catatonia / severe distress
-    val coreColor = when {
-        frame.isCatatonic -> RotOlive
-        crisis > 0.58f -> NeonFailure.copy(alpha = 0.82f)
-        frame.isSleeping -> IndigoSynapse
-        frame.oxytocin > 0.68f -> OxytocinOrganic
-        else -> CyanBio
+    // Permanent Irreversible Dorsal Scars (silvery striations from theta_breaker!)
+    if (frame.scarMask != 0) {
+        val scarStripes = Integer.bitCount(frame.scarMask).coerceIn(1, 5)
+        for (s in 0 until scarStripes) {
+            val offset = (s - (scarStripes - 1) * 0.5f) * (torsoR * 0.26f)
+            drawLine(
+                color = ScarSilver.copy(alpha = 0.85f),
+                start = Offset(torsoCenter.x - torsoR * 0.42f, torsoCenter.y + offset - 4f),
+                end = Offset(torsoCenter.x + torsoR * 0.36f, torsoCenter.y + offset + 5f),
+                strokeWidth = 2.0f,
+                cap = StrokeCap.Round
+            )
+        }
     }
 
-    // Outer irregular bioluminescent aura
-    val auraAlpha = if (frame.isCatatonic) 0.14f else 0.28f + frame.oxytocin * 0.18f
-    drawCircle(
-        brush = Brush.radialGradient(
-            listOf(coreColor.copy(alpha = auraAlpha), Color.Transparent),
-            center = Offset(cx, cy),
-            radius = baseR * 2.5f
-        ),
-        radius = baseR * 2.5f,
-        center = Offset(cx, cy)
-    )
+    // 4. 6-Layer Expressive LOVOT Eyes on Head Block
+    val angle = frame.headAngle + frame.headMicroTilt
+    val fwdX = cos(angle)
+    val fwdY = sin(angle)
+    val rightX = -sin(angle)
+    val rightY = cos(angle)
 
-    // Organic imperfect tendrils (6 asymmetric sensory cilia)
-    val tendrilCount = 6
-    for (t in 0 until tendrilCount) {
-        val baseAngle = (t * (2.0 * PI / tendrilCount)).toFloat() + sin(timeSec * 0.9f + t) * 0.25f
-        val len = baseR * (if (frame.isCatatonic) 1.15f else 1.55f + 0.22f * sin(timeSec * 3.1f + t * 2.1f))
-        val tipX = cx + cos(baseAngle) * len
-        val tipY = cy + sin(baseAngle) * len
-        drawLine(
-            color = coreColor.copy(alpha = 0.65f),
-            start = Offset(cx + cos(baseAngle) * baseR * 0.7f, cy + sin(baseAngle) * baseR * 0.7f),
-            end = Offset(tipX, tipY),
-            strokeWidth = 2.5f
+    val eyeForward = headR * 0.36f
+    val eyeSpread = headR * 0.36f
+    val eyeR = headR * (if (frame.lifecycleStage == TuriConstants.STAGE_NEONATE) 0.30f else 0.25f)
+
+    val gazeDx = frame.gazeTargetX * w - headCenter.x
+    val gazeDy = frame.gazeTargetY * h - headCenter.y
+    val gazeLen = hypot(gazeDx, gazeDy).coerceAtLeast(1f)
+    val lookX = (gazeDx / gazeLen) * eyeR * 0.24f
+    val lookY = (gazeDy / gazeLen) * eyeR * 0.24f
+
+    for (side in -1..1 step 2) {
+        val ec = Offset(
+            headCenter.x + fwdX * eyeForward + rightX * (side * eyeSpread),
+            headCenter.y + fwdY * eyeForward + rightY * (side * eyeSpread)
         )
-        drawCircle(coreColor, radius = 3.2f, center = Offset(tipX, tipY))
-    }
-
-    // Imperfect multi-harmonic polar membrane (biology is chaotic, never a sterile circle!)
-    val path = Path()
-    val segments = 32
-    val jitterAmp = 0.05f + crisis * 0.12f
-    for (s in 0..segments) {
-        val theta = (s.toFloat() / segments) * (2.0 * PI).toFloat()
-        val harmonic =
-            sin(theta * 3f + timeSec * 2.2f) * 0.06f +
-                cos(theta * 5f - timeSec * 3.5f) * jitterAmp +
-                sin(theta * 7f + timeSec * 8.0f) * (crisis * 0.06f)
-        val r = baseR * breathScale * (1f + harmonic)
-        val px = cx + cos(theta) * r
-        val py = cy + sin(theta) * r
-        if (s == 0) path.moveTo(px, py) else path.lineTo(px, py)
-    }
-    path.close()
-
-    drawPath(path, color = SubstrateDark.copy(alpha = 0.92f))
-    drawPath(path, color = coreColor, style = Stroke(width = 3.2f))
-
-    // Chromatic ghost ring when stressed (RGB glitch echo on body!)
-    if (crisis > 0.40f) {
-        val shift = crisis * 6f
-        drawCircle(
-            color = NeonFailure.copy(alpha = 0.35f),
-            radius = baseR * 0.96f,
-            center = Offset(cx + shift, cy),
-            style = Stroke(width = 1.5f)
-        )
-        drawCircle(
-            color = CyanBio.copy(alpha = 0.30f),
-            radius = baseR * 0.96f,
-            center = Offset(cx - shift, cy),
-            style = Stroke(width = 1.5f)
-        )
-    }
-
-    // Retro dithering stipple matrix inside membrane
-    val dotStep = (baseR * 0.34f).coerceAtLeast(6f)
-    var dx = -baseR * 0.65f
-    while (dx <= baseR * 0.65f) {
-        var dy = -baseR * 0.65f
-        while (dy <= baseR * 0.65f) {
-            if (dx * dx + dy * dy < (baseR * 0.72f) * (baseR * 0.72f)) {
-                drawRect(
-                    color = coreColor.copy(alpha = 0.20f),
-                    topLeft = Offset(cx + dx, cy + dy),
-                    size = Size(2.5f, 2.5f)
+        if (frame.eyelidOpenness < 0.18f) {
+            // Closed eyelid arc (sleeping / blinking / catatonia)
+            drawLine(
+                color = TextPrimaryRaw.copy(alpha = 0.72f),
+                start = Offset(ec.x - rightX * eyeR * 0.85f, ec.y - rightY * eyeR * 0.85f),
+                end = Offset(ec.x + rightX * eyeR * 0.85f, ec.y + rightY * eyeR * 0.85f),
+                strokeWidth = 2.4f,
+                cap = StrokeCap.Round
+            )
+        } else {
+            // Layer 1: Soft sclera rim
+            drawCircle(color = Color(0xFF0A141E), radius = eyeR * 1.12f, center = ec)
+            // Layer 2: Translucent sclera
+            drawCircle(color = Color(0xFFD6E8F2), radius = eyeR, center = ec)
+            // Layer 3: Deep bioluminescent iris
+            val irisCenter = Offset(ec.x + lookX, ec.y + lookY)
+            drawCircle(
+                color = if (frame.cortisol > 0.62f) Color(0xFF7D2E3A) else Color(0xFF0E4B63),
+                radius = eyeR * 0.76f,
+                center = irisCenter
+            )
+            // Layer 4: Dynamic pupil scaled by Adrenaline + Prediction Error
+            drawCircle(
+                color = AbyssBlack,
+                radius = eyeR * (0.28f + frame.pupilDilation * 0.36f),
+                center = irisCenter
+            )
+            // Layer 5: Dual specular catchlights (gives immediate biological aliveness)
+            drawCircle(
+                color = Color.White.copy(alpha = 0.92f),
+                radius = eyeR * 0.20f,
+                center = Offset(irisCenter.x - eyeR * 0.22f, irisCenter.y - eyeR * 0.24f)
+            )
+            drawCircle(
+                color = CyanBio.copy(alpha = 0.65f),
+                radius = eyeR * 0.10f,
+                center = Offset(irisCenter.x + eyeR * 0.18f, irisCenter.y + eyeR * 0.20f)
+            )
+            // Layer 6: Upper eyelid veil when drowsy/blinking
+            val veil = (1f - frame.eyelidOpenness).coerceIn(0f, 1f)
+            if (veil > 0.05f) {
+                drawLine(
+                    color = bodyCoreColor,
+                    start = Offset(ec.x - eyeR, ec.y - eyeR * (1f - veil)),
+                    end = Offset(ec.x + eyeR, ec.y - eyeR * (1f - veil)),
+                    strokeWidth = eyeR * veil * 1.6f,
+                    cap = StrokeCap.Round
                 )
             }
-            dy += dotStep
         }
-        dx += dotStep
-    }
-
-    // Asymmetric Eyes tracking Attention Target Entity (with micro-saccades!)
-    var lookX = 0f
-    var lookY = 0f
-    val target = frame.attentionTargetEntity
-    if (target in 1 until TuriConstants.MAX_ENTITIES && frame.entityActive[target]) {
-        val tdx = (frame.posX[target] - frame.posX[0])
-        val tdy = (frame.posY[target] - frame.posY[0])
-        val dist = hypot(tdx, tdy) + 0.001f
-        lookX = (tdx / dist) * baseR * 0.16f
-        lookY = (tdy / dist) * baseR * 0.16f
-    }
-
-    val leftEye = Offset(cx - baseR * 0.28f + lookX, cy - baseR * 0.10f + lookY)
-    val rightEye = Offset(cx + baseR * 0.28f + lookX, cy - baseR * 0.06f + lookY)
-
-    if (frame.isSleeping || frame.isCatatonic) {
-        // Closed heavy eyelids
-        drawLine(coreColor, Offset(leftEye.x - 8f, leftEye.y), Offset(leftEye.x + 8f, leftEye.y + 2f), strokeWidth = 3f)
-        drawLine(coreColor, Offset(rightEye.x - 8f, rightEye.y + 2f), Offset(rightEye.x + 8f, rightEye.y), strokeWidth = 3f)
-    } else {
-        drawCircle(AmberAtp, radius = baseR * 0.16f, center = leftEye)
-        drawCircle(AbyssBlack, radius = baseR * 0.07f, center = leftEye + Offset(lookX * 0.3f, lookY * 0.3f))
-        drawCircle(CyanBio, radius = baseR * 0.13f, center = rightEye)
-        drawCircle(AbyssBlack, radius = baseR * 0.06f, center = rightEye + Offset(lookX * 0.3f, lookY * 0.3f))
-    }
-}
-
-private fun DrawScope.drawTouchAndAcousticWaves(frame: RenderFrame) {
-    if (frame.touchWarmthRipple > 0.04f) {
-        val rx = frame.touchRippleX * size.width
-        val ry = frame.touchRippleY * size.height
-        val rad = (1f - frame.touchWarmthRipple) * size.minDimension * 0.32f + 12f
-        drawCircle(
-            color = SodiumSpotlight.copy(alpha = frame.touchWarmthRipple * 0.75f),
-            radius = rad,
-            center = Offset(rx, ry),
-            style = Stroke(width = 2.5f)
-        )
-    }
-    if (frame.auditoryCueResonance > 0.04f) {
-        val cx = size.width * 0.5f
-        val cy = size.height * 0.16f
-        val rad = (1f - frame.auditoryCueResonance) * size.minDimension * 0.55f + 20f
-        drawCircle(
-            color = IndigoSynapse.copy(alpha = frame.auditoryCueResonance * 0.65f),
-            radius = rad,
-            center = Offset(cx, cy),
-            style = Stroke(width = 2f)
-        )
     }
 }

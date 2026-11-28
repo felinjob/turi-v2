@@ -1,322 +1,454 @@
 package com.example.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.data.ActiveHookEntity
 import com.example.data.EpisodicMemoryEntity
+import com.example.data.MemorialArchiveEntity
+import com.example.data.NarrativeClockEntity
 import com.example.data.SynapticScarEntity
+import com.example.data.TaxonomyDiscoveryEntity
 import com.example.ecs.RenderFrame
 import com.example.ecs.TuriConstants
 import com.example.ecs.TuriWorldSoA
 import com.example.ui.theme.AbyssBlack
 import com.example.ui.theme.AmberAtp
+import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BorderRaw
 import com.example.ui.theme.CyanBio
 import com.example.ui.theme.IndigoSynapse
 import com.example.ui.theme.NeonFailure
 import com.example.ui.theme.PanelConcrete
-import com.example.ui.theme.RotOlive
+import com.example.ui.theme.ScarSilver
 import com.example.ui.theme.SubstrateDark
 import com.example.ui.theme.TextMutedRaw
 import com.example.ui.theme.TextPrimaryRaw
-import com.example.ui.theme.metabolicGlitchShader
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlin.math.abs
 
 /**
- * Genome, Irreversible Scars & Living Epitaph Screen (Fausto Ethics):
- * - No rollback button, no checkpoint restore, no illusory "Data Earth" salvation backup.
- * - Shows the 4 immutable chromosomal parameters, all 19 primitive instincts with permanent scar shifts,
- *   and the append-only episodic chronicle of this mortal software organism.
+ * "Crônica" — Unified Emergent Narrative, Outer Wilds Rumor Map & Genome Archive (Doc 3 & Doc 4):
+ * Organized into 3 crisp sub-views inside the 4th top-level destination:
+ *   0: CADERNO      — Citizen Sleeper Diegetic Clocks, Active QBN Field Protocols, Append-Only Field Gospels
+ *   1: DESCOBERTAS  — Outer Wilds Rumor Mode 4-Constellation Discovery Map (persists across lineages!)
+ *   2: GENOMA       — 1px Chromosomal Spec Sheet, 19-Instinct Linear Displacement Chart, Memorial Archives
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GenomeChronicleScreen(
     world: TuriWorldSoA,
     frame: RenderFrame,
+    genomeCrcHex: String,
     chronicle: List<EpisodicMemoryEntity>,
     scars: List<SynapticScarEntity>,
-    timeSec: Float,
+    clocks: List<NarrativeClockEntity>,
+    activeHooks: List<ActiveHookEntity>,
+    taxonomyDiscoveries: List<TaxonomyDiscoveryEntity>,
+    memorialArchives: List<MemorialArchiveEntity>,
+    onResolveHookChoice: (ActiveHookEntity, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dateFmt = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault())
+    var subTab by remember { mutableIntStateOf(0) }
+    var selectedNodeId by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(AbyssBlack)
-            .metabolicGlitchShader(
-                timeSec = timeSec,
-                distress = frame.driveDiscomfortD,
-                cortisol = frame.cortisol,
-                isCatatonic = frame.isCatatonic
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("chronicle_screen")
+    ) {
+        // 3-Segment Clean Sub-Tab Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SubstrateDark, RoundedCornerShape(4.dp))
+                .border(1.dp, BorderRaw, RoundedCornerShape(4.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("CADERNO", "DESCOBERTAS", "GENOMA").forEachIndexed { idx, title ->
+                val selected = subTab == idx
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .background(if (selected) CyanBio.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(3.dp))
+                        .border(1.dp, if (selected) CyanBio else Color.Transparent, RoundedCornerShape(3.dp))
+                        .clickable { subTab = idx }
+                        .testTag("chronicle_subtab_$idx"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) CyanBio else TextMutedRaw
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        when (subTab) {
+            0 -> FieldNotebookView(
+                clocks = clocks,
+                activeHooks = activeHooks,
+                chronicle = chronicle,
+                onResolveHookChoice = onResolveHookChoice,
+                modifier = Modifier.weight(1f)
             )
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            1 -> TaxonomyDiscoveryMapView(
+                discoveries = taxonomyDiscoveries,
+                selectedNodeId = selectedNodeId,
+                onSelectNode = { selectedNodeId = it },
+                modifier = Modifier.weight(1f)
+            )
+            else -> GenomeSpecAndMemorialsView(
+                world = world,
+                frame = frame,
+                genomeCrcHex = genomeCrcHex,
+                scars = scars,
+                memorialArchives = memorialArchives,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FieldNotebookView(
+    clocks: List<NarrativeClockEntity>,
+    activeHooks: List<ActiveHookEntity>,
+    chronicle: List<EpisodicMemoryEntity>,
+    onResolveHookChoice: (ActiveHookEntity, Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val surfacedHooks = activeHooks.filter { it.state == "surfaced" }
+
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Mortality & Identity Header
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelConcrete)
-                .border(1.dp, if (frame.scarCount > 0) NeonFailure else BorderRaw)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "GENOMA // ${world.genomeId}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = CyanBio
-                )
-                Text(
-                    text = "IRREVERSÍVEL",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NeonFailure
-                )
-            }
-            Text(
-                text = "Sem rollback e sem backup ilusório. Cada hora ausente, cada choque e cada cicatriz sináptica moldam definitivamente este corpo finito.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextMutedRaw
-            )
-            Text(
-                text = "IDADE: ${"%.1f".format(frame.ageMinutes)} min  |  SONOS: ${frame.sleepCyclesCompleted}  |  CICATRIZES: ${frame.scarCount}",
-                style = MaterialTheme.typography.labelSmall,
-                color = AmberAtp
-            )
-        }
-
-        // 4 Chromosomal Domains
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelConcrete)
-                .border(1.dp, BorderRaw)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "4 DOMÍNIOS CROMOSSÓMICOS IMUTÁVEIS",
-                style = MaterialTheme.typography.labelLarge,
-                color = IndigoSynapse
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ChromosomeCell(
-                    symbol = "α_consol",
-                    value = "%.4f".format(world.alphaConsol),
-                    desc = "STW→LTW",
-                    modifier = Modifier.weight(1f)
-                )
-                ChromosomeCell(
-                    symbol = "λ_chem",
-                    value = "%.2f".format(world.lambdaChem),
-                    desc = "Receptores",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ChromosomeCell(
-                    symbol = "β_curiosity",
-                    value = "%.2f".format(world.betaCuriosity),
-                    desc = "Epistémico",
-                    modifier = Modifier.weight(1f)
-                )
-                ChromosomeCell(
-                    symbol = "θ_breaker",
-                    value = "%.2f".format(world.thetaBreaker),
-                    desc = "Fusível LTW",
-                    isDanger = frame.isCatatonic || frame.scarCount > 0,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Permanent Scars from Synaptic Hardware Fuse (theta_breaker)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelConcrete)
-                .border(1.dp, if (scars.isNotEmpty()) NeonFailure else BorderRaw)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "CICATRIZES SINÁPTICAS PERMANENTES (${scars.size})",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (scars.isNotEmpty()) NeonFailure else TextMutedRaw
-            )
-            if (scars.isEmpty()) {
-                Text(
-                    text = "Nenhuma catatonia registrada até agora. O fusível θ_breaker ainda não precisou sacrificar instintos para salvar a rede LTW.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextMutedRaw
-                )
-            } else {
-                scars.forEach { scar ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(SubstrateDark)
-                            .border(1.dp, NeonFailure.copy(alpha = 0.5f))
-                            .padding(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = scar.instinctName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NeonFailure
-                            )
-                            Text(
-                                text = "${if (scar.permanentShift >= 0) "+" else ""}${"%.2f".format(scar.permanentShift)}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = NeonFailure
-                            )
+        // 1. Citizen Sleeper Diegetic Clocks
+        if (clocks.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("RELÓGIOS DIEGÉTICOS", style = MaterialTheme.typography.labelMedium, color = TextPrimaryRaw)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(clocks, key = { it.clockId }) { clock ->
+                            DiegeticClockCard(clock = clock)
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "${dateFmt.format(Date(scar.timestampEpochMs))} — ${scar.cause}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextMutedRaw
-                        )
                     }
                 }
             }
         }
 
-        // 19 Primitive Instincts
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelConcrete)
-                .border(1.dp, BorderRaw)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "19 INSTINTOS PRIMITIVOS (COM DERIVA DE CICATRIZ)",
-                style = MaterialTheme.typography.labelLarge,
-                color = CyanBio
-            )
-            for (i in 0 until TuriConstants.INSTINCT_COUNT) {
-                val w = frame.instinctWeights[i].coerceIn(0f, 1f)
-                val shift = frame.instinctScarShifts[i]
-                val fired = frame.instinctLastFired[i] > 0.1f
-                val hasScar = abs(shift) > 0.005f
-                Row(
+        // 2. Active QBN Field Protocol (Balanced trade-off choices -> SensoryRingBuffer only!)
+        if (surfacedHooks.isNotEmpty()) {
+            item {
+                Text("PROTOCOLO DE CAMPO ATIVO (QBN)", style = MaterialTheme.typography.labelMedium, color = CyanBio)
+            }
+            items(surfacedHooks, key = { it.hookId }) { hook ->
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (fired) CyanBio.copy(alpha = 0.12f) else SubstrateDark)
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .background(SubstrateDark, RoundedCornerShape(4.dp))
+                        .border(1.dp, CyanBio.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                        .padding(14.dp)
+                        .testTag("qbn_protocol_card"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(hook.title, style = MaterialTheme.typography.titleSmall, color = TextPrimaryRaw)
+                        Text(hook.patternId, style = MaterialTheme.typography.labelSmall, color = CyanBio)
+                    }
+                    Text(hook.body, style = MaterialTheme.typography.bodySmall, color = TextMutedRaw)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        QbnTradeoffButton(hook.optionALabel, "qbn_choice_a") {
+                            onResolveHookChoice(hook, hook.optionACode)
+                        }
+                        QbnTradeoffButton(hook.optionBLabel, "qbn_choice_b") {
+                            onResolveHookChoice(hook, hook.optionBCode)
+                        }
+                        QbnTradeoffButton(hook.optionCLabel, "qbn_choice_c") {
+                            onResolveHookChoice(hook, hook.optionCCode)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Append-Only Field Gospels (Caves of Qud deterministic grammar)
+        item {
+            Text("CRÔNICA DE CAMPO (APPEND-ONLY)", style = MaterialTheme.typography.labelMedium, color = TextPrimaryRaw)
+        }
+        if (chronicle.isEmpty()) {
+            item {
+                Text(
+                    text = "Aguardando primeiras transições de limiar no tanque.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMutedRaw
+                )
+            }
+        } else {
+            items(chronicle, key = { it.id }) { entry ->
+                val accent = if (entry.isTrauma) NeonFailure else CyanBio
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SubstrateDark, RoundedCornerShape(4.dp))
+                        .border(1.dp, if (entry.isTrauma) NeonFailure.copy(alpha = 0.65f) else BorderHairline, RoundedCornerShape(4.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(entry.title, style = MaterialTheme.typography.labelMedium, color = accent)
+                        Text(
+                            text = "${"%.1f".format(entry.ageMinutes / 60.0)}h",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMutedRaw
+                        )
+                    }
+                    if (entry.phenotypicTag.isNotEmpty()) {
+                        Text(
+                            text = "[${entry.phenotypicTag}]",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMutedRaw
+                        )
+                    }
+                    Text(entry.detail, style = MaterialTheme.typography.bodySmall, color = TextPrimaryRaw)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiegeticClockCard(clock: NarrativeClockEntity) {
+    val isDone = clock.state == "completed"
+    val accent = if (isDone) CyanBio else AmberAtp
+    Row(
+        modifier = Modifier
+            .width(196.dp)
+            .background(SubstrateDark, RoundedCornerShape(4.dp))
+            .border(1.dp, if (isDone) CyanBio.copy(alpha = 0.5f) else BorderHairline, RoundedCornerShape(4.dp))
+            .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Canvas(modifier = Modifier.size(44.dp)) {
+            val total = clock.segmentsTotal.coerceIn(4, 8)
+            val gap = 8f
+            val sweep = (360f / total) - gap
+            val stroke = 4.5.dp.toPx()
+            val pad = stroke / 2f + 1.dp.toPx()
+            val sz = Size(size.width - pad * 2f, size.height - pad * 2f)
+            for (s in 0 until total) {
+                drawArc(
+                    color = if (s < clock.segmentsFilled) accent else BorderHairline,
+                    startAngle = -90f + s * (360f / total) + gap * 0.5f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = Offset(pad, pad),
+                    size = sz,
+                    style = Stroke(width = stroke, cap = StrokeCap.Butt)
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(clock.title, style = MaterialTheme.typography.labelSmall, color = TextPrimaryRaw, maxLines = 1)
+            Text(
+                text = "${clock.segmentsFilled}/${clock.segmentsTotal} · ${clock.category}",
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun QbnTradeoffButton(
+    label: String,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = PanelConcrete,
+            contentColor = TextPrimaryRaw
+        ),
+        shape = RoundedCornerShape(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .border(1.dp, BorderRaw, RoundedCornerShape(4.dp))
+            .testTag(tag)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TaxonomyDiscoveryMapView(
+    discoveries: List<TaxonomyDiscoveryEntity>,
+    selectedNodeId: String?,
+    onSelectNode: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val grouped = discoveries.groupBy { it.constellation }
+    val understoodCount = discoveries.count { it.stage == "understood" }
+    val observedCount = discoveries.count { it.stage == "observed" || it.stage == "understood" }
+    val selectedNode = discoveries.find { it.nodeId == selectedNodeId } ?: discoveries.firstOrNull { it.stage != "unknown" }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("taxonomy_map_view"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SubstrateDark, RoundedCornerShape(4.dp))
+                    .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("MAPA TAXONÔMICO (MODO RUMOR)", style = MaterialTheme.typography.labelMedium, color = TextPrimaryRaw)
+                    Text("Conhecimento etológico preservado entre gerações.", style = MaterialTheme.typography.bodySmall, color = TextMutedRaw)
+                }
+                Text(
+                    text = "$observedCount/${discoveries.size} ($understoodCount conf.)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CyanBio
+                )
+            }
+        }
+
+        // Clinical Hypothesis Inspector Card
+        if (selectedNode != null) {
+            item {
+                val stageColor = when (selectedNode.stage) {
+                    "understood" -> CyanBio
+                    "observed" -> IndigoSynapse
+                    "rumor" -> AmberAtp
+                    else -> TextMutedRaw
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(PanelConcrete, RoundedCornerShape(4.dp))
+                        .border(1.dp, stageColor.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(selectedNode.title, style = MaterialTheme.typography.titleSmall, color = TextPrimaryRaw)
+                        Text(selectedNode.stage.uppercase(), style = MaterialTheme.typography.labelSmall, color = stageColor)
+                    }
                     Text(
-                        text = "${(i + 1).toString().padStart(2, '0')} ${TuriConstants.INSTINCT_NAMES[i]}",
+                        text = "${selectedNode.constellation} · Evidências: ${selectedNode.evidenceCount}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = when {
-                            hasScar -> NeonFailure
-                            fired -> CyanBio
-                            else -> TextPrimaryRaw
-                        },
-                        modifier = Modifier.weight(1f)
+                        color = TextMutedRaw
                     )
                     Text(
-                        text = if (hasScar) {
-                            "${(w * 100).toInt()}% (${if (shift >= 0) "+" else ""}${(shift * 100).toInt()})"
-                        } else {
-                            "${(w * 100).toInt()}%"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (hasScar) NeonFailure else TextMutedRaw
+                        text = selectedNode.clinicalHypothesis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextPrimaryRaw
                     )
                 }
             }
         }
 
-        // Append-Only Episodic Chronicle
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelConcrete)
-                .border(1.dp, BorderRaw)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "CRÔNICA EPISÓDICA APPEND-ONLY (${chronicle.size})",
-                style = MaterialTheme.typography.labelLarge,
-                color = AmberAtp
-            )
-            if (chronicle.isEmpty()) {
-                Text(
-                    text = "Aguardando primeiros marcos existenciais consolidados...",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextMutedRaw
-                )
-            } else {
-                chronicle.take(25).forEach { mem ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(SubstrateDark)
-                            .border(
-                                1.dp,
-                                if (mem.isTrauma) NeonFailure.copy(alpha = 0.65f) else BorderRaw.copy(alpha = 0.6f)
-                            )
-                            .padding(9.dp)
+        // 4 Constellations Grid
+        grouped.forEach { (constellation, nodes) ->
+            item(key = constellation) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SubstrateDark, RoundedCornerShape(4.dp))
+                        .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(constellation, style = MaterialTheme.typography.labelMedium, color = CyanBio)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        nodes.forEach { node ->
+                            val isSelected = selectedNode?.nodeId == node.nodeId
+                            val (borderCol, labelText) = when (node.stage) {
+                                "understood" -> CyanBio to "● ${node.title}"
+                                "observed" -> IndigoSynapse to "◐ ${node.title}"
+                                "rumor" -> AmberAtp to "? ${node.title}"
+                                else -> BorderHairline to "· Desconhecido"
+                            }
                             Text(
-                                text = mem.title,
+                                text = labelText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (mem.isTrauma) NeonFailure else CyanBio
-                            )
-                            Text(
-                                text = dateFmt.format(Date(mem.timestampEpochMs)),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = RotOlive
+                                color = if (node.stage == "unknown") TextMutedRaw else TextPrimaryRaw,
+                                modifier = Modifier
+                                    .background(if (isSelected) borderCol.copy(alpha = 0.18f) else PanelConcrete, RoundedCornerShape(4.dp))
+                                    .border(1.dp, if (isSelected) borderCol else borderCol.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                    .clickable { onSelectNode(node.nodeId) }
+                                    .padding(horizontal = 10.dp, vertical = 9.dp)
+                                    .testTag("tax_node_${node.nodeId}")
                             )
                         }
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = mem.detail,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimaryRaw
-                        )
                     }
                 }
             }
@@ -325,33 +457,179 @@ fun GenomeChronicleScreen(
 }
 
 @Composable
-private fun ChromosomeCell(
-    symbol: String,
-    value: String,
-    desc: String,
-    isDanger: Boolean = false,
+private fun GenomeSpecAndMemorialsView(
+    world: TuriWorldSoA,
+    frame: RenderFrame,
+    genomeCrcHex: String,
+    scars: List<SynapticScarEntity>,
+    memorialArchives: List<MemorialArchiveEntity>,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    LazyColumn(
         modifier = modifier
-            .background(SubstrateDark)
-            .border(1.dp, if (isDanger) NeonFailure else BorderRaw)
-            .padding(10.dp)
+            .fillMaxWidth()
+            .testTag("genome_spec_view"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = symbol,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (isDanger) NeonFailure else TextMutedRaw
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineMedium,
-            color = if (isDanger) NeonFailure else TextPrimaryRaw
-        )
-        Text(
-            text = desc,
-            style = MaterialTheme.typography.labelSmall,
-            color = CyanBio
-        )
+        // 1px Chromosomal Spec Sheet
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SubstrateDark, RoundedCornerShape(4.dp))
+                    .border(1.dp, BorderRaw, RoundedCornerShape(4.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("${world.genomeId} // GEN ${world.lineageGeneration}", style = MaterialTheme.typography.titleSmall, color = CyanBio)
+                    Text("CRC-32 $genomeCrcHex", style = MaterialTheme.typography.labelSmall, color = ScarSilver)
+                }
+                SpecRow("α_consol (STW→LTW)", "${"%.4f".format(world.alphaConsol)}")
+                SpecRow("λ_chem (Sensibilidade)", "${"%.2f".format(world.lambdaChem)}")
+                SpecRow("β_curiosity (Epistêmico)", "${"%.2f".format(world.betaCuriosity)}")
+                SpecRow("θ_breaker (Fuso Sináptico)", "${"%.2f".format(world.thetaBreaker)}", NeonFailure)
+                SpecRow("Horizonte Finito", "${world.lifespanDaysTarget.toInt()} dias (Integridade ${(frame.structuralIntegrity * 100).toInt()}%)")
+                SpecRow("Ciclos de Sono · Cicatrizes", "${frame.sleepCyclesCompleted} ciclos · ${frame.scarCount} cicatriz(es)")
+            }
+        }
+
+        // Linear Displacement Chart of 19 Instincts (Birth weight vs Permanent Scar Shift)
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SubstrateDark, RoundedCornerShape(4.dp))
+                    .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("19 INSTINTOS // DESLOCAMENTO POR CICATRIZ", style = MaterialTheme.typography.labelMedium, color = TextPrimaryRaw)
+                    Text("INATO → ATUAL", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+                }
+                for (i in 0 until TuriConstants.INSTINCT_COUNT) {
+                    val currentW = frame.instinctWeights[i]
+                    val shift = frame.instinctScarShifts[i]
+                    val birthW = (currentW - shift).coerceIn(0f, 1f)
+                    val isScarred = kotlin.math.abs(shift) > 0.005f
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = TuriConstants.INSTINCT_NAMES[i],
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isScarred) NeonFailure else TextMutedRaw
+                            )
+                            Text(
+                                text = if (isScarred) "${"%.2f".format(currentW)} (${"%+.2f".format(shift)})" else "${"%.2f".format(currentW)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isScarred) NeonFailure else TextPrimaryRaw
+                            )
+                        }
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                        ) {
+                            val w = size.width
+                            val h = size.height
+                            drawRect(PanelConcrete, Offset.Zero, Size(w, h))
+                            val bx = birthW * w
+                            val cx = currentW * w
+                            // Base weight bar
+                            drawRect(
+                                color = BorderRaw,
+                                topLeft = Offset.Zero,
+                                size = Size(minOf(bx, cx), h)
+                            )
+                            // Permanent scar displacement segment
+                            if (isScarred) {
+                                val startX = minOf(bx, cx)
+                                val segW = kotlin.math.abs(cx - bx).coerceAtLeast(3f)
+                                drawRect(
+                                    color = NeonFailure,
+                                    topLeft = Offset(startX, 0f),
+                                    size = Size(segW, h)
+                                )
+                            }
+                            // Birth tick mark
+                            drawLine(CyanBio, Offset(bx, 0f), Offset(bx, h), strokeWidth = 1.6f)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Permanent Synaptic Scars Log
+        if (scars.isNotEmpty()) {
+            item {
+                Text("REGISTRO DE CICATRIZES IRREVERSÍVEIS", style = MaterialTheme.typography.labelMedium, color = NeonFailure)
+            }
+            items(scars, key = { it.id }) { scar ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(PanelConcrete, RoundedCornerShape(4.dp))
+                        .border(1.dp, NeonFailure.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = "${scar.instinctName} (${"%+.2f".format(scar.permanentShift)})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NeonFailure
+                    )
+                    Text(scar.cause, style = MaterialTheme.typography.bodySmall, color = TextMutedRaw)
+                }
+            }
+        }
+
+        // Archived Lineage Memorials (Past Generations)
+        if (memorialArchives.isNotEmpty()) {
+            item {
+                Text("ARQUIVOS MEMORIAIS (LINHAGENS ANTERIORES)", style = MaterialTheme.typography.labelMedium, color = ScarSilver)
+            }
+            items(memorialArchives, key = { it.id }) { mem ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SubstrateDark, RoundedCornerShape(4.dp))
+                        .border(1.dp, ScarSilver.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("${mem.genomeId} · GEN ${mem.lineageGeneration}", style = MaterialTheme.typography.labelMedium, color = ScarSilver)
+                        Text("CRC ${mem.genomeCrcHex}", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+                    }
+                    Text(mem.epitaphSummary, style = MaterialTheme.typography.bodySmall, color = TextPrimaryRaw)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecRow(label: String, value: String, valueColor: Color = TextPrimaryRaw) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = TextMutedRaw)
+        Text(value, style = MaterialTheme.typography.labelSmall, color = valueColor)
     }
 }

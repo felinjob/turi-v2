@@ -3,18 +3,23 @@ package com.example.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,398 +30,475 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.ecs.RenderFrame
 import com.example.ecs.TuriConstants
-import com.example.ecs.TuriWorldSoA
 import com.example.ui.theme.AbyssBlack
 import com.example.ui.theme.AmberAtp
+import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BorderRaw
 import com.example.ui.theme.CyanBio
 import com.example.ui.theme.IndigoSynapse
-import com.example.ui.theme.MetabolicCrtOverlay
 import com.example.ui.theme.NeonFailure
-import com.example.ui.theme.OxytocinOrganic
 import com.example.ui.theme.PanelConcrete
-import com.example.ui.theme.RotOlive
 import com.example.ui.theme.SubstrateDark
 import com.example.ui.theme.TextMutedRaw
 import com.example.ui.theme.TextPrimaryRaw
-import com.example.ui.theme.metabolicGlitchShader
+import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Selene's Visceral Synaptic Laboratory ("Cérebro-Micélio"):
- * Renders the 900-neuron 10-lobe FloatArray topology as an organic procedural Voronoi mycelium web
- * where short-term STW sparks branch and visibly heal/fuse into thick LTW trunks during sleep.
+ * "O Córtex" — Scientific Neural Instrument (Doc 2 & Doc 4 Sprint 3):
+ * - Circular 10-Lobe Connectome Chord Diagram with hierarchical bundled top 25 salient tracts
+ *   (thin translucent STW arcs vs thicker solid LTW bundles + sleep consolidation pulses).
+ * - Brushing-and-Linking: tapping a lobe isolates its tracts and prints exact synaptic metrics.
+ * - 2 compact Tufte Sparklines: LP(t) (Oudeyer curiosity) & Pragmatic Survival Cost.
+ * - Zero glitch, zero scanlines, pure clinical clarity.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MyceliumScreen(
-    world: TuriWorldSoA,
     frame: RenderFrame,
+    lexicalEntries: List<LearnedCueEntry>,
     timeSec: Float,
     modifier: Modifier = Modifier
 ) {
-    var selectedLobe by remember { mutableIntStateOf(TuriConstants.LOBE_DECISION_WTA) }
-    val canvasCd = stringResource(R.string.cd_mycelium_canvas)
+    var selectedLobe by remember { mutableIntStateOf(-1) }
 
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(AbyssBlack)
-            .metabolicGlitchShader(
-                timeSec = timeSec,
-                distress = frame.driveDiscomfortD,
-                cortisol = frame.cortisol,
-                isCatatonic = frame.isCatatonic
-            )
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("cortex_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header
+        // Header & Global Dual-Weight Summary
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column {
+                    Text("O CÓRTEX // CONECTOMA", style = MaterialTheme.typography.titleMedium, color = TextPrimaryRaw)
+                    Text(
+                        text = "900 neurônios · 10 lóbulos · Top 25 vias sinápticas",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMutedRaw
+                    )
+                }
+                val stateColor = when {
+                    frame.isCatatonic -> NeonFailure
+                    frame.isSleeping -> IndigoSynapse
+                    else -> CyanBio
+                }
+                Text(
+                    text = when {
+                        frame.isCatatonic -> "LTW TRAVADA"
+                        frame.isSleeping -> "STW→LTW ATIVO"
+                        else -> "Δ=${"%.3f".format(frame.stwLtwDivergence)}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = stateColor
+                )
+            }
+        }
+
+        // Circular 10-Lobe Connectome Chord Diagram with Brushing-and-Linking
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SubstrateDark, RoundedCornerShape(4.dp))
+                    .border(1.dp, BorderRaw, RoundedCornerShape(4.dp))
+                    .padding(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (selectedLobe >= 0) {
+                            "FOCO: ${TuriConstants.LOBE_NAMES[selectedLobe]}"
+                        } else {
+                            "TOQUE UM LÓBULO PARA FILTRAR VIAS"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selectedLobe >= 0) CyanBio else TextMutedRaw
+                    )
+                    if (selectedLobe >= 0) {
+                        Text(
+                            text = "LIMPAR",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberAtp,
+                            modifier = Modifier
+                                .clickable { selectedLobe = -1 }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(276.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("connectome_chord_canvas")
+                            .pointerInput(Unit) {
+                                detectTapGestures { tap ->
+                                    val cx = size.width * 0.5f
+                                    val cy = size.height * 0.5f
+                                    val dx = tap.x - cx
+                                    val dy = tap.y - cy
+                                    val dist = hypot(dx, dy)
+                                    val outerR = min(size.width, size.height) * 0.44f
+                                    if (dist > outerR * 0.35f) {
+                                        var deg = (atan2(dy, dx) * 180.0 / PI).toFloat() + 90f
+                                        if (deg < 0f) deg += 360f
+                                        val lobeIdx = ((deg / 36f).toInt()).coerceIn(0, TuriConstants.LOBE_COUNT - 1)
+                                        selectedLobe = if (selectedLobe == lobeIdx) -1 else lobeIdx
+                                    } else {
+                                        selectedLobe = -1
+                                    }
+                                }
+                            }
+                    ) {
+                        val cx = size.width * 0.5f
+                        val cy = size.height * 0.5f
+                        val radius = min(size.width, size.height) * 0.42f
+                        val ringStroke = 10.dp.toPx()
+                        val gapDeg = 5f
+                        val sweepDeg = (360f / TuriConstants.LOBE_COUNT) - gapDeg
+
+                        // Compute perimeter anchor for each of the 10 lobes
+                        val anchorX = FloatArray(TuriConstants.LOBE_COUNT)
+                        val anchorY = FloatArray(TuriConstants.LOBE_COUNT)
+                        for (l in 0 until TuriConstants.LOBE_COUNT) {
+                            val midDeg = -90f + l * 36f + 18f
+                            val rad = (midDeg * PI / 180.0).toFloat()
+                            anchorX[l] = cx + cos(rad) * (radius - ringStroke * 0.65f)
+                            anchorY[l] = cy + sin(rad) * (radius - ringStroke * 0.65f)
+                        }
+
+                        // Draw Top 25 Hierarchically Bundled Tracts (quadratic Bezier pulled toward center)
+                        val sleepPulse = if (frame.isSleeping) ((timeSec * 0.9f) % 1f) else -1f
+                        for (t in 0 until TuriConstants.TOP_CONNECTOME_TRACTS) {
+                            val pre = frame.topTractPreLobe[t]
+                            val post = frame.topTractPostLobe[t]
+                            if (pre == post) continue
+                            val stw = frame.topTractStw[t].coerceIn(0f, 1f)
+                            val ltw = frame.topTractLtw[t].coerceIn(0f, 1f)
+                            val isHighlighted = selectedLobe == -1 || selectedLobe == pre || selectedLobe == post
+                            val alphaScale = if (isHighlighted) 1.0f else 0.12f
+
+                            val start = Offset(anchorX[pre], anchorY[pre])
+                            val end = Offset(anchorX[post], anchorY[post])
+                            // Bundle pull toward center for clean readability
+                            val ctrl = Offset(
+                                cx + ((start.x + end.x) * 0.5f - cx) * 0.22f,
+                                cy + ((start.y + end.y) * 0.5f - cy) * 0.22f
+                            )
+                            val path = Path().apply {
+                                moveTo(start.x, start.y)
+                                quadraticTo(ctrl.x, ctrl.y, end.x, end.y)
+                            }
+
+                            // Thick solid LTW structural bundle
+                            drawPath(
+                                path = path,
+                                color = IndigoSynapse.copy(alpha = (0.28f + ltw * 0.55f) * alphaScale),
+                                style = Stroke(width = 1.4f + ltw * 3.8f, cap = StrokeCap.Round)
+                            )
+                            // Thin translucent STW volatile excitation arc
+                            drawPath(
+                                path = path,
+                                color = CyanBio.copy(alpha = (0.22f + stw * 0.62f) * alphaScale),
+                                style = Stroke(width = 1.0f + stw * 1.4f, cap = StrokeCap.Round)
+                            )
+
+                            // Sleep consolidation pulse bead traveling from STW to LTW
+                            if (sleepPulse >= 0f && isHighlighted && t < 10) {
+                                val u = (sleepPulse + t * 0.1f) % 1f
+                                val inv = 1f - u
+                                val px = inv * inv * start.x + 2f * inv * u * ctrl.x + u * u * end.x
+                                val py = inv * inv * start.y + 2f * inv * u * ctrl.y + u * u * end.y
+                                drawCircle(
+                                    color = CyanBio.copy(alpha = 0.85f),
+                                    radius = 2.8f,
+                                    center = Offset(px, py)
+                                )
+                            }
+                        }
+
+                        // Draw the 10 Lobe Perimeter Arcs
+                        for (l in 0 until TuriConstants.LOBE_COUNT) {
+                            val startDeg = -90f + l * 36f + gapDeg * 0.5f
+                            val act = frame.lobeMeanActivity[l].coerceIn(0f, 1f)
+                            val isSelected = selectedLobe == l
+                            val dim = selectedLobe != -1 && !isSelected
+                            val arcColor = when {
+                                isSelected -> CyanBio
+                                l == TuriConstants.LOBE_EMOTIONAL && frame.cortisol > 0.60f -> NeonFailure
+                                l == TuriConstants.LOBE_DRIVES && frame.atp < 0.28f -> AmberAtp
+                                else -> Color(0xFF33485E).copy(alpha = if (dim) 0.35f else 0.75f + act * 0.25f)
+                            }
+                            drawArc(
+                                color = arcColor,
+                                startAngle = startDeg,
+                                sweepAngle = sweepDeg,
+                                useCenter = false,
+                                topLeft = Offset(cx - radius, cy - radius),
+                                size = Size(radius * 2f, radius * 2f),
+                                style = Stroke(width = if (isSelected) ringStroke * 1.35f else ringStroke, cap = StrokeCap.Butt)
+                            )
+                        }
+                    }
+
+                    // Center summary inside chord ring
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val centerVal = if (selectedLobe >= 0) {
+                            "${(frame.lobeMeanActivity[selectedLobe] * 100).toInt()}%"
+                        } else {
+                            "STW ${"%.2f".format(frame.meanStwMagnitude)}"
+                        }
+                        val subVal = if (selectedLobe >= 0) {
+                            "${TuriConstants.LOBE_SIZES[selectedLobe]} NEURÔNIOS"
+                        } else {
+                            "LTW ${"%.2f".format(frame.meanLtwMagnitude)}"
+                        }
+                        Text(centerVal, style = MaterialTheme.typography.titleMedium, color = TextPrimaryRaw)
+                        Text(subVal, style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Interactive Lobe Selector Chips (Brushing-and-Linking accessible touch targets)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    for (l in 0 until TuriConstants.LOBE_COUNT) {
+                        val active = selectedLobe == l
+                        val pct = (frame.lobeMeanActivity[l] * 100).toInt()
+                        Row(
+                            modifier = Modifier
+                                .background(if (active) CyanBio.copy(alpha = 0.16f) else PanelConcrete, RoundedCornerShape(4.dp))
+                                .border(1.dp, if (active) CyanBio else BorderHairline, RoundedCornerShape(4.dp))
+                                .clickable { selectedLobe = if (active) -1 else l }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("lobe_chip_$l"),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = TuriConstants.LOBE_SHORT_NAMES[l],
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) CyanBio else TextPrimaryRaw
+                            )
+                            Text(
+                                text = "$pct%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMutedRaw
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2 Compact Tufte Sparklines: LP(t) & Pragmatic Cost
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TufteSparklineCard(
+                    title = "PROGRESSO LP(t)",
+                    currentValue = "${"%+.2f".format(frame.learningProgressLP)}",
+                    samples = frame.lpSparkline,
+                    cursor = frame.sparklineCursor,
+                    minVal = -0.35f,
+                    maxVal = 0.55f,
+                    accent = CyanBio,
+                    modifier = Modifier.weight(1f)
+                )
+                val activeG = frame.policyPragmaticCost[frame.activePolicy.coerceIn(0, TuriConstants.POLICY_COUNT - 1)]
+                TufteSparklineCard(
+                    title = "CUSTO PRAGMÁTICO",
+                    currentValue = "${"%.2f".format(activeG)}",
+                    samples = frame.pragmaticSparkline,
+                    cursor = frame.sparklineCursor,
+                    minVal = 0f,
+                    maxVal = 1.5f,
+                    accent = AmberAtp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Winner-Takes-All Active Inference Table G(pi)
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SubstrateDark, RoundedCornerShape(4.dp))
+                    .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("INFERÊNCIA ATIVA G(π)", style = MaterialTheme.typography.labelMedium, color = TextPrimaryRaw)
+                    Text(
+                        text = if (frame.atp < 0.25f) "SOBREVIVÊNCIA ≥90%" else "EQUILÍBRIO β",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (frame.atp < 0.25f) NeonFailure else TextMutedRaw
+                    )
+                }
+                for (p in 0 until TuriConstants.POLICY_COUNT) {
+                    val isWinner = p == frame.activePolicy
+                    val prag = frame.policyPragmaticCost[p]
+                    val epis = frame.policyEpistemicValue[p]
+                    val gVal = frame.policyExpectedFreeEnergy[p]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (isWinner) CyanBio.copy(alpha = 0.10f) else Color.Transparent, RoundedCornerShape(3.dp))
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = (if (isWinner) "▶ " else "  ") + TuriConstants.POLICY_NAMES[p],
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isWinner) CyanBio else TextPrimaryRaw
+                        )
+                        Text(
+                            text = "P:${"%.2f".format(prag)}  E:${"%.2f".format(epis)}  G:${"%.2f".format(gVal)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isWinner) CyanBio else TextMutedRaw
+                        )
+                    }
+                }
+            }
+        }
+
+        // Organic Pre-Verbal Lexical Co-Occurrences
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SubstrateDark, RoundedCornerShape(4.dp))
+                    .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("TRAÇOS PRÉ-VERBAIS (CO-OCORRÊNCIA)", style = MaterialTheme.typography.labelMedium, color = TextPrimaryRaw)
+                if (lexicalEntries.isEmpty()) {
+                    Text(
+                        text = "Nenhuma palavra ancorada ainda. Emita pistas vocais em O Espelho perto de um brinquedo em foco.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMutedRaw
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        lexicalEntries.forEach { entry ->
+                            Row(
+                                modifier = Modifier
+                                    .background(PanelConcrete, RoundedCornerShape(4.dp))
+                                    .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(entry.word, style = MaterialTheme.typography.labelSmall, color = CyanBio)
+                                Text("${(entry.strength * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TufteSparklineCard(
+    title: String,
+    currentValue: String,
+    samples: FloatArray,
+    cursor: Int,
+    minVal: Float,
+    maxVal: Float,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .background(SubstrateDark, RoundedCornerShape(4.dp))
+            .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text(
-                    text = "CÉREBRO-MICÉLIO // 900 NEURÓNIOS SoA",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimaryRaw
-                )
-                Text(
-                    text = if (frame.isSleeping) {
-                        "CICATRIZAÇÃO ATIVA: STW → LTW (${frame.sleepCyclesCompleted} ciclos)"
-                    } else {
-                        "PLASTICIDADE HEBBIANA CONTÍNUA // Δ(STW-LTW) ${"%.3f".format(frame.stwLtwDivergence)}"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (frame.isSleeping) CyanBio else TextMutedRaw
-                )
+            Text(title, style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+            Text(currentValue, style = MaterialTheme.typography.labelMedium, color = accent)
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+        ) {
+            val n = samples.size
+            if (n < 2) return@Canvas
+            val range = (maxVal - minVal).coerceAtLeast(0.01f)
+            val path = Path()
+            var lastPt = Offset.Zero
+            for (i in 0 until n) {
+                val idx = (cursor + i) % n
+                val x = (i.toFloat() / (n - 1)) * size.width
+                val norm = ((samples[idx] - minVal) / range).coerceIn(0f, 1f)
+                val y = size.height - norm * size.height
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                lastPt = Offset(x, y)
             }
-            Text(
-                text = "2400 SIN",
-                style = MaterialTheme.typography.labelLarge,
-                color = IndigoSynapse
+            // Subtle baseline midline
+            drawLine(
+                color = BorderHairline,
+                start = Offset(0f, size.height * 0.5f),
+                end = Offset(size.width, size.height * 0.5f),
+                strokeWidth = 1f
             )
-        }
-
-        // Procedural Voronoi / Mycelium Canvas
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(310.dp)
-                .background(SubstrateDark)
-                .border(1.dp, if (frame.isCatatonic) NeonFailure else BorderRaw)
-        ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .semantics { contentDescription = canvasCd }
-                    .testTag("mycelium_canvas")
-                    .pointerInput(Unit) {
-                        detectTapGestures { offset ->
-                            val nx = offset.x / size.width.coerceAtLeast(1)
-                            val ny = offset.y / size.height.coerceAtLeast(1)
-                            var nearestLobe = selectedLobe
-                            var bestD = 999f
-                            for (m in 0 until world.myceliumCount) {
-                                val d = hypot(world.myceliumX[m] - nx, world.myceliumY[m] - ny)
-                                if (d < bestD) {
-                                    bestD = d
-                                    nearestLobe = world.myceliumLobe[m]
-                                }
-                            }
-                            selectedLobe = nearestLobe
-                        }
-                    }
-            ) {
-                val count = world.myceliumCount
-                val w = size.width
-                val h = size.height
-
-                // 1. Soft Voronoi cell luminescence per ganglion
-                for (i in 0 until count) {
-                    val gx = world.myceliumX[i] * w
-                    val gy = world.myceliumY[i] * h
-                    val lobe = world.myceliumLobe[i]
-                    val isSelected = lobe == selectedLobe
-                    val ltw = frame.myceliumLtwDensity[i]
-                    val cellColor = when {
-                        frame.isCatatonic -> RotOlive
-                        isSelected -> AmberAtp
-                        lobe == TuriConstants.LOBE_EMOTIONAL -> OxytocinOrganic
-                        lobe == TuriConstants.LOBE_DECISION_WTA -> CyanBio
-                        else -> IndigoSynapse
-                    }
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                cellColor.copy(alpha = (0.10f + ltw * 0.22f) * (if (isSelected) 1.5f else 1f)),
-                                Color.Transparent
-                            ),
-                            center = Offset(gx, gy),
-                            radius = (w * 0.14f) * (0.7f + ltw * 0.6f)
-                        ),
-                        radius = (w * 0.14f) * (0.7f + ltw * 0.6f),
-                        center = Offset(gx, gy)
-                    )
-                }
-
-                // 2. Organic Mycelium Connections (LTW thick scarred trunks + STW jittering electric filaments)
-                for (i in 0 until count) {
-                    val ax = world.myceliumX[i] * w
-                    val ay = world.myceliumY[i] * h
-                    for (j in i + 1 until count) {
-                        val bx = world.myceliumX[j] * w
-                        val by = world.myceliumY[j] * h
-                        val dist = hypot(bx - ax, by - ay)
-                        if (dist < w * 0.26f) {
-                            val ltwStrength = (frame.myceliumLtwDensity[i] + frame.myceliumLtwDensity[j]) * 0.5f
-                            val stwEnergy = (frame.myceliumStwEnergy[i] + frame.myceliumStwEnergy[j]) * 0.5f
-
-                            // Midpoint organic warp
-                            val mx = (ax + bx) * 0.5f + sin(timeSec * 1.4f + i * 1.7f) * 6f
-                            val my = (ay + by) * 0.5f + cos(timeSec * 1.2f + j * 1.3f) * 6f
-
-                            // Thick LTW fibrous root trunk
-                            val trunkColor = if (frame.isCatatonic) RotOlive else CyanBio
-                            val trunkWidth = 1.2f + ltwStrength * 3.8f
-                            drawLine(
-                                color = trunkColor.copy(alpha = (0.18f + ltwStrength * 0.52f).coerceIn(0f, 0.8f)),
-                                start = Offset(ax, ay),
-                                end = Offset(mx, my),
-                                strokeWidth = trunkWidth
-                            )
-                            drawLine(
-                                color = trunkColor.copy(alpha = (0.18f + ltwStrength * 0.52f).coerceIn(0f, 0.8f)),
-                                start = Offset(mx, my),
-                                end = Offset(bx, by),
-                                strokeWidth = trunkWidth
-                            )
-
-                            // Spurious electric STW filament overlaid
-                            if (stwEnergy > 0.26f) {
-                                val sparkJitter = sin(timeSec * 12f + i * j) * 4.5f
-                                drawLine(
-                                    color = IndigoSynapse.copy(alpha = (stwEnergy * 0.7f).coerceIn(0.1f, 0.85f)),
-                                    start = Offset(ax, ay),
-                                    end = Offset(mx + sparkJitter, my - sparkJitter),
-                                    strokeWidth = 1.3f
-                                )
-                                drawLine(
-                                    color = AmberAtp.copy(alpha = (stwEnergy * 0.55f).coerceIn(0.1f, 0.7f)),
-                                    start = Offset(mx + sparkJitter, my - sparkJitter),
-                                    end = Offset(bx, by),
-                                    strokeWidth = 1.1f
-                                )
-                            }
-
-                            // During Sleep: visible glowing healing pulses traveling STW -> LTW!
-                            if (frame.isSleeping && (i + j) % 2 == 0) {
-                                val phase = ((timeSec * 0.9f + (i * 0.17f)) % 1f)
-                                val px = ax + (bx - ax) * phase
-                                val py = ay + (by - ay) * phase
-                                drawCircle(
-                                    color = CyanBio.copy(alpha = 0.92f),
-                                    radius = 3.2f,
-                                    center = Offset(px, py)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 3. Voronoi Ganglion Nuclei
-                for (i in 0 until count) {
-                    val gx = world.myceliumX[i] * w
-                    val gy = world.myceliumY[i] * h
-                    val lobe = world.myceliumLobe[i]
-                    val isSelected = lobe == selectedLobe
-                    val energy = frame.myceliumStwEnergy[i]
-                    val r = (3.5f + frame.myceliumLtwDensity[i] * 5f) * (if (isSelected) 1.35f else 1f)
-                    drawCircle(
-                        color = if (isSelected) AmberAtp else CyanBio,
-                        radius = r,
-                        center = Offset(gx, gy)
-                    )
-                    if (isSelected) {
-                        drawCircle(
-                            color = AmberAtp.copy(alpha = 0.65f),
-                            radius = r + 5f + sin(timeSec * 6f) * 2f,
-                            center = Offset(gx, gy),
-                            style = Stroke(width = 1.5f)
-                        )
-                    } else if (energy > 0.65f) {
-                        drawCircle(
-                            color = IndigoSynapse.copy(alpha = 0.55f),
-                            radius = r + 3.5f,
-                            center = Offset(gx, gy),
-                            style = Stroke(width = 1f)
-                        )
-                    }
-                }
-            }
-
-            // Selected Lobe Overlay Badge
-            val lobeAct = frame.lobeMeanActivity[selectedLobe.coerceIn(0, TuriConstants.LOBE_COUNT - 1)]
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(AbyssBlack.copy(alpha = 0.85f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "LÓBULO #${selectedLobe + 1}: ${TuriConstants.LOBE_NAMES[selectedLobe]} (${TuriConstants.LOBE_SIZES[selectedLobe]}n)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = AmberAtp
-                )
-                Text(
-                    text = "ATIV ${(lobeAct * 100).toInt()}%  |  LTW ${"%.2f".format(frame.meanLtwMagnitude)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CyanBio
-                )
-            }
-
-            MetabolicCrtOverlay(
-                timeSec = timeSec,
-                distress = frame.driveDiscomfortD,
-                cortisol = frame.cortisol,
-                isCatatonic = frame.isCatatonic
-            )
-        }
-
-        // Active Inference G(pi) & Oudeyer Learning Progress LP(t) Panel
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelConcrete)
-                .border(1.dp, BorderRaw)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "INFERÊNCIA ATIVA G(π) & OUDEYER LP(t)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = CyanBio
-                )
-                Text(
-                    text = "E_t=${"%.2f".format(frame.currentPredictionError)} | LP=${"%.3f".format(frame.learningProgressLP)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = IndigoSynapse
-                )
-            }
-
-            for (p in 0 until TuriConstants.POLICY_COUNT) {
-                val isWinner = p == frame.activePolicy
-                val gVal = frame.policyExpectedFreeEnergy[p]
-                val prag = frame.policyPragmaticCost[p]
-                val epist = frame.policyEpistemicValue[p]
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(if (isWinner) CyanBio.copy(alpha = 0.14f) else AbyssBlack.copy(alpha = 0.45f))
-                        .border(1.dp, if (isWinner) CyanBio else BorderRaw.copy(alpha = 0.5f))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = (if (isWinner) "▶ " else "  ") + TuriConstants.POLICY_NAMES[p],
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isWinner) CyanBio else TextPrimaryRaw
-                    )
-                    Text(
-                        text = "PRAG ${"%.2f".format(prag)} | EPIS ${"%.2f".format(epist)} | G=${"%.2f".format(gVal)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isWinner) AmberAtp else TextMutedRaw
-                    )
-                }
-            }
-        }
-
-        // 16-Neuron Drive Lobe Oscilloscope Grid (13 Active Drives + 3 Reserve)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelConcrete)
-                .border(1.dp, BorderRaw)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "LÓBULO DE PULSÕES (16 NEURÓNIOS)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = AmberAtp
-                )
-                Text(
-                    text = "R_homeo ${if (frame.homeostaticReward >= 0) "+" else ""}${"%.2f".format(frame.homeostaticReward)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (frame.homeostaticReward >= 0) OxytocinOrganic else NeonFailure
-                )
-            }
-
-            // 4 rows x 4 cells
-            for (row in 0 until 4) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    for (col in 0 until 4) {
-                        val idx = row * 4 + col
-                        val v = frame.driveNeurons[idx].coerceIn(0f, 1f)
-                        val isAlert = (idx == 0 || idx == 1 || idx == 4 || idx == 6 || idx == 8) && v > 0.55f
-                        val cellColor = when {
-                            idx >= TuriConstants.ACTIVE_DRIVE_COUNT -> BorderRaw
-                            isAlert -> NeonFailure
-                            v > 0.55f -> CyanBio
-                            else -> IndigoSynapse
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .background(cellColor.copy(alpha = 0.08f + v * 0.22f))
-                                .border(1.dp, cellColor.copy(alpha = 0.55f))
-                                .padding(horizontal = 5.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = TuriConstants.DRIVE_NAMES[idx].take(7),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMutedRaw,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "${(v * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (idx >= TuriConstants.ACTIVE_DRIVE_COUNT) TextMutedRaw else cellColor
-                            )
-                        }
-                    }
-                }
-            }
+            drawPath(path = path, color = accent, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
+            drawCircle(color = accent, radius = 3f, center = lastPt)
         }
     }
 }

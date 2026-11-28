@@ -1,17 +1,14 @@
 <resources>
     <string name="app_name">Turi</string>
+    <string name="dream_service_label">Turi — Modo Vigília</string>
     <string name="nav_mirror">Espelho</string>
-    <string name="nav_mycelium">Micélio</string>
+    <string name="nav_mycelium">Córtex</string>
     <string name="nav_markov">Markov</string>
-    <string name="nav_genome">Genoma</string>
-    <string name="splash_title">SINCRONIZAÇÃO TEMPORAL // EULER</string>
-    <string name="splash_hatching">SISTEMA EMBRIOLÓGICO // ALOCANDO 900 NEURÓNIOS SoA</string>
-    <string name="splash_enter">ATRAVESSAR COBERTOR DE MARKOV</string>
-    <string name="cd_turi_canvas">Terrário 2D interativo do organismo digital Turi</string>
-    <string name="cd_mycelium_canvas">Visualização procedural do Cérebro-Micélio com pesos STW e LTW</string>
-    <string name="cd_feed_action">Lançar pelota energética no terrário</string>
-    <string name="cd_toy_action">Agitar brinquedo no parque de atividades</string>
-    <string name="cd_surface_action">Alternar atrito do solo entre gelo e musgo</string>
-    <string name="cd_sleep_action">Induzir repouso e consolidação sináptica</string>
-    <string name="cd_send_signal">Emitir sinal auditivo no Cobertor de Markov</string>
+    <string name="nav_genome">Crônica</string>
+    <string name="action_enter_mirror">ENTRAR NO OBSERVATÓRIO</string>
+    <string name="cd_turi_canvas">Aquário xenoclínico interativo do organismo Turi</string>
+    <string name="cd_cortex_canvas">Conectoma circular dos 10 lóbulos cerebrais do Turi</string>
+    <string name="cd_toggle_vigil">Alternar Modo Vigília silencioso</string>
+    <string name="cd_toggle_audio">Alternar síntese bioacústica</string>
+    <string name="cd_god_mode_close">Fechar Modo Deus diagnóstico</string>
 </resources>

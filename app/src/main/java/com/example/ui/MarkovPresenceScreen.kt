@@ -1,19 +1,21 @@
 package com.example.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -21,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -28,30 +32,29 @@ import com.example.ecs.RenderFrame
 import com.example.ecs.TuriConstants
 import com.example.ui.theme.AbyssBlack
 import com.example.ui.theme.AmberAtp
+import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.BorderRaw
 import com.example.ui.theme.CyanBio
 import com.example.ui.theme.IndigoSynapse
 import com.example.ui.theme.NeonFailure
-import com.example.ui.theme.OxytocinOrganic
 import com.example.ui.theme.PanelConcrete
-import com.example.ui.theme.SodiumSpotlight
 import com.example.ui.theme.SubstrateDark
 import com.example.ui.theme.TextMutedRaw
 import com.example.ui.theme.TextPrimaryRaw
-import com.example.ui.theme.metabolicGlitchShader
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
- * Markov Blanket & Organic Shared Attention Screen:
- * Exposes live zero-permission Android hardware transducers (Ambient Light, High-Pass Accel, Battery)
- * and non-gamified Shared Presence sessions (real elapsed time = R_social).
+ * "Cobertor de Markov" — Personal Baselines & Real Hardware Sensory Instrument (Doc 2 & Doc 4 Sprint 3):
+ * - 7-day Cold-Start Calibration banner during neonatal baseline acquisition.
+ * - Personal Baseline Bands (p25-p75 shaded range, p50 median tick, live value marker)
+ *   alongside absolute genome thresholds (H* and theta_breaker).
+ * - 1-pixel Teenage-Engineering sensor grid: Light, High-Pass Accel (auto-suspended in sleep),
+ *   Battery, Passive Music (12s/8s hysteresis, zero mic permission), ADPF Thermal Headroom tiers.
+ * - Silent Vigil presence selector & flash-safe lifecycle snapshot indicator.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MarkovPresenceScreen(
     frame: RenderFrame,
-    timeSec: Float,
     sensorsEnabled: Boolean,
     hasLightSensor: Boolean,
     hasAccelSensor: Boolean,
@@ -61,311 +64,349 @@ fun MarkovPresenceScreen(
     onSelectPresenceMode: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(AbyssBlack)
-            .metabolicGlitchShader(
-                timeSec = timeSec,
-                distress = frame.driveDiscomfortD,
-                cortisol = frame.cortisol,
-                isCatatonic = frame.isCatatonic
-            )
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("markov_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "COBERTOR DE MARKOV // TRANSDUTORES & PRESENÇA",
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimaryRaw
-        )
-        Text(
-            text = "Nenhum sensor ou toque edita o cérebro diretamente. Todo sinal cruza a fila circular zero-allocation como estímulo sensorial puro.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextMutedRaw
-        )
-
-        // Shared Attention Spotlight Selector (Non-Gamified Presence)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelConcrete)
-                .border(
-                    width = 1.dp,
-                    color = if (frame.presenceMode != TuriConstants.PRESENCE_NONE) SodiumSpotlight else BorderRaw
-                )
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        // Header
+        item {
+            Column {
+                Text("COBERTOR DE MARKOV // TELEMETRIA", style = MaterialTheme.typography.titleMedium, color = TextPrimaryRaw)
                 Text(
-                    text = "ATENÇÃO COMPARTILHADA (R_social)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = SodiumSpotlight
-                )
-                Text(
-                    text = "${(frame.sustainedPresenceSec / 60f).toInt()}m ${(frame.sustainedPresenceSec % 60f).toInt()}s",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = OxytocinOrganic
-                )
-            }
-            Text(
-                text = "Sem botões de elogio ou minigames. A recompensa social do Turi nasce exclusivamente do seu tempo contínuo de vigília e foco.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextMutedRaw
-            )
-
-            // 5 Presence Modes in 2 clean rows
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                for (mode in 0..2) {
-                    PresenceModeButton(
-                        label = TuriConstants.PRESENCE_LABELS[mode],
-                        selected = frame.presenceMode == mode,
-                        onClick = { onSelectPresenceMode(mode) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("presence_mode_$mode")
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                for (mode in 3..4) {
-                    PresenceModeButton(
-                        label = TuriConstants.PRESENCE_LABELS[mode],
-                        selected = frame.presenceMode == mode,
-                        onClick = { onSelectPresenceMode(mode) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("presence_mode_$mode")
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "HOLOFOTE NO TERRÁRIO: ${(frame.spotlightIntensity * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SodiumSpotlight
-                )
-                Text(
-                    text = "R_social: +${"%.3f".format(frame.socialReward)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = OxytocinOrganic
-                )
-            }
-        }
-
-        // Real Android Hardware Sensors Card
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelConcrete)
-                .border(1.dp, BorderRaw)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "SENSORES FÍSICOS DO APARELHO",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = CyanBio
-                    )
-                    Text(
-                        text = if (sensorsEnabled) "Escuta ativa (zero permissões invasivas)" else "Sensores pausados",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMutedRaw
-                    )
-                }
-                Switch(
-                    checked = sensorsEnabled,
-                    onCheckedChange = onToggleSensors,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = AbyssBlack,
-                        checkedTrackColor = CyanBio
-                    ),
-                    modifier = Modifier.testTag("sensors_toggle_switch")
-                )
-            }
-
-            SensorSignalRow(
-                title = "LUZ AMBIENTE (TYPE_LIGHT)",
-                status = if (hasLightSensor) "${"%.0f".format(frame.ambientLux)} lux" else "INDISPONÍVEL",
-                impact = if (frame.ambientLux < 20f) "Melatonina ↑ (Penumbra)" else "Vigília circadiana",
-                level = (frame.ambientLux / 500f).coerceIn(0f, 1f),
-                color = SodiumSpotlight
-            )
-            SensorSignalRow(
-                title = "ACELERÓMETRO PASSA-ALTA",
-                status = if (hasAccelSensor) "${"%.2f".format(frame.accelHighPassMagnitude)} m/s²" else "INDISPONÍVEL",
-                impact = if (frame.accelHighPassMagnitude > 7.5f) "CHOQUE! Adrenalina/Dor ↑" else "Movimento suave / estável",
-                level = (frame.accelHighPassMagnitude / 12f).coerceIn(0f, 1f),
-                color = if (frame.accelHighPassMagnitude > 7.5f) NeonFailure else IndigoSynapse
-            )
-            SensorSignalRow(
-                title = "BATERIA & NINHO TÉRMICO",
-                status = "${frame.batteryPercent.toInt()}% ${if (frame.isCharging) "[CARREGANDO]" else ""}",
-                impact = if (frame.isCharging) "Calor estável no ninho" else "Energia autónoma",
-                level = (frame.batteryPercent / 100f).coerceIn(0f, 1f),
-                color = if (frame.batteryPercent < 20f) NeonFailure else AmberAtp
-            )
-        }
-
-        // Organic Auditory Co-occurrence Traces (Pre-Epic 5 LTW seeds)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelConcrete)
-                .border(1.dp, BorderRaw)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "COOCORRÊNCIA AUDITIVA ORGÂNICA (PRÉ-ÉPICO 5)",
-                style = MaterialTheme.typography.labelLarge,
-                color = IndigoSynapse
-            )
-            var hasAnyCue = false
-            for (i in 0 until 8) {
-                val word = frame.learnedCueWords[i]
-                if (word.isNotEmpty()) {
-                    hasAnyCue = true
-                    val strength = frame.learnedCueLtwStrength[i]
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(SubstrateDark)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(text = "\"$word\"", style = MaterialTheme.typography.labelLarge, color = CyanBio)
-                        Text(
-                            text = "TRAÇO LTW ${(strength * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (strength > 0.5f) OxytocinOrganic else TextMutedRaw
-                        )
-                    }
-                }
-            }
-            if (!hasAnyCue) {
-                Text(
-                    text = "Nenhum som emitido ainda. Fale ou escreva palavras no campo AR // do Terrário enquanto o Turi explora objetos.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "Fronteira sensorial estrita · Faixas pessoais p25–p75 · Sensores reais",
+                    style = MaterialTheme.typography.bodySmall,
                     color = TextMutedRaw
                 )
             }
         }
 
-        // Flash-Safe Room Persistence & RAM Journal Telemetry
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(SubstrateDark)
-                .border(1.dp, BorderRaw)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "MEMÓRIA NAND // PERSISTÊNCIA LIFECYCLE-ONLY",
-                style = MaterialTheme.typography.labelLarge,
-                color = AmberAtp
-            )
-            val savedText = if (lastSavedEpochMs > 0L) {
-                SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(lastSavedEpochMs))
-            } else {
-                "—"
+        // 7-Day Cold-Start Calibration Banner (Doc 2 & Doc 4)
+        if (frame.isColdStartCalibration) {
+            item {
+                val daysElapsed = (frame.ageMinutes / 1440.0).coerceIn(0.0, 7.0)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(PanelConcrete, RoundedCornerShape(4.dp))
+                        .border(1.dp, CyanBio.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "CALIBRAÇÃO BASAL (DIA ${"%.1f".format(daysElapsed)} / 7.0)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CyanBio
+                    )
+                    Text(
+                        text = "Nos primeiros 7 dias, os intervalos p25–p75 adaptam-se ao ritmo real do organismo. Limites absolutos do genoma (H* e θ_breaker) permanecem ativos.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMutedRaw
+                    )
+                }
             }
-            Text(
-                text = "Journal em RAM: $journalCount deltas  |  Último Snapshot Room: $savedText",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextPrimaryRaw
-            )
-            Text(
-                text = "Gravação atômica SHA-256 ocorre apenas em onPause, onStop ou bateria crítica.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextMutedRaw
-            )
+        }
+
+        // Personal Baseline Bands (p25 - p50 - p75 + H* / theta_breaker)
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SubstrateDark, RoundedCornerShape(4.dp))
+                    .border(1.dp, BorderRaw, RoundedCornerShape(4.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("FAIXAS PESSOAIS (p25–p75) & LIMIARES", style = MaterialTheme.typography.labelMedium, color = TextPrimaryRaw)
+                    Text("θ=${"%.2f".format(frame.thetaBreaker)}", style = MaterialTheme.typography.labelSmall, color = NeonFailure)
+                }
+
+                val liveValues = floatArrayOf(
+                    frame.atp,
+                    frame.cortisol,
+                    frame.oxytocin,
+                    ((frame.learningProgressLP + 0.4f) / 1.25f).coerceIn(0f, 1f),
+                    frame.loneliness
+                )
+                val absoluteMarkers = floatArrayOf(
+                    frame.setpointsHStar[0], // ATP H*
+                    frame.thetaBreaker,      // Cortisol breaker threshold
+                    frame.setpointsHStar[4], // Oxytocin H*
+                    -1f,
+                    0.92f                    // Offline abandonment threshold
+                )
+
+                for (b in 0 until TuriConstants.BASELINE_BIOMARKER_COUNT) {
+                    val live = liveValues[b]
+                    val p25 = frame.baselineP25[b]
+                    val p50 = frame.baselineP50[b]
+                    val p75 = frame.baselineP75[b]
+                    val absRef = absoluteMarkers[b]
+
+                    val statusColor = when (b) {
+                        0 -> if (live < 0.12f) NeonFailure else if (live < 0.28f) AmberAtp else CyanBio
+                        1 -> if (live > frame.thetaBreaker) NeonFailure else if (live > 0.58f) AmberAtp else CyanBio
+                        4 -> if (live > 0.85f) NeonFailure else if (live > 0.65f) AmberAtp else CyanBio
+                        else -> CyanBio
+                    }
+
+                    PersonalBaselineBandRow(
+                        name = TuriConstants.BIOMARKER_NAMES[b],
+                        liveValue = live,
+                        displayText = if (b == 3) "${"%+.2f".format(frame.learningProgressLP)}" else "${(live * 100).toInt()}%",
+                        p25 = p25,
+                        p50 = p50,
+                        p75 = p75,
+                        absMarker = absRef,
+                        absMarkerIsDanger = (b == 1 || b == 4),
+                        accent = statusColor
+                    )
+                }
+            }
+        }
+
+        // 1-Pixel Teenage-Engineering Hardware Sensor Grid
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SubstrateDark, RoundedCornerShape(4.dp))
+                    .border(1.dp, BorderRaw, RoundedCornerShape(4.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("SENSORES REAIS DO APARELHO", style = MaterialTheme.typography.labelMedium, color = TextPrimaryRaw)
+                        Text("Zero microfone · Zero localização · Zero notificação", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+                    }
+                    Switch(
+                        checked = sensorsEnabled,
+                        onCheckedChange = onToggleSensors,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = AbyssBlack,
+                            checkedTrackColor = CyanBio
+                        ),
+                        modifier = Modifier.testTag("sensors_toggle_switch")
+                    )
+                }
+
+                // 2x2 + 1 ADPF 1px sensor cells
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SensorGridCell(
+                        title = "LUMINOSIDADE",
+                        value = if (hasLightSensor) "${frame.ambientLux.toInt()} lx" else "INDISP.",
+                        detail = if (frame.ambientLux < 20f) "Melatonina +" else "Vigília solar",
+                        accent = if (frame.ambientLux < 20f) IndigoSynapse else TextPrimaryRaw,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SensorGridCell(
+                        title = "ACELERÔMETRO 1.5Hz",
+                        value = when {
+                            frame.isSleeping || frame.isEstivating -> "SUSPENSO"
+                            !hasAccelSensor -> "INDISP."
+                            else -> "${"%.1f".format(frame.accelHighPassMagnitude)} m/s²"
+                        },
+                        detail = if (frame.isSleeping) "Pausa em sono" else if (frame.accelHighPassMagnitude > 7.5f) "Choque!" else "Normal",
+                        accent = if (frame.accelHighPassMagnitude > 7.5f) NeonFailure else TextPrimaryRaw,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SensorGridCell(
+                        title = "ENERGIA / NINHO",
+                        value = "${frame.batteryPercent.toInt()}%",
+                        detail = if (frame.isCharging) "Carregando (calor+)" else "Bateria livre",
+                        accent = if (frame.batteryPercent < 20f) AmberAtp else TextPrimaryRaw,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SensorGridCell(
+                        title = "MÚSICA PASSIVA",
+                        value = if (frame.musicActive) "ATIVA" else "SILÊNCIO",
+                        detail = if (frame.musicActive) "${frame.musicSessionSec.toInt()}s · 12s/8s" else "AudioManager",
+                        accent = if (frame.musicActive) IndigoSynapse else TextMutedRaw,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Full-width ADPF Thermal Headroom Bar
+                val thermalAccent = when {
+                    frame.thermalHeadroom >= 1.00f -> NeonFailure
+                    frame.thermalHeadroom >= 0.95f -> AmberAtp
+                    frame.thermalHeadroom >= 0.85f -> AmberAtp
+                    else -> CyanBio
+                }
+                val thermalTierLabel = when {
+                    frame.thermalHeadroom >= 1.00f -> "ESTIVAÇÃO (30fps · 5Hz · Shader OFF)"
+                    frame.thermalHeadroom >= 0.95f -> "LETARGIA (30fps · 10Hz)"
+                    frame.thermalHeadroom >= 0.85f -> "ATENUAÇÃO (45fps · 15Hz)"
+                    else -> "NOMINAL (60fps · 15Hz)"
+                }
+                SensorGridCell(
+                    title = "ADPF THERMAL HEADROOM (POLL 10s)",
+                    value = "${"%.2f".format(frame.thermalHeadroom)}",
+                    detail = thermalTierLabel,
+                    accent = thermalAccent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // Silent Vigil / Shared Attention Context
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SubstrateDark, RoundedCornerShape(4.dp))
+                    .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("ATENÇÃO COMPARTILHADA", style = MaterialTheme.typography.labelMedium, color = TextPrimaryRaw)
+                    Text("${(frame.sustainedPresenceSec / 60f).toInt()} min acum.", style = MaterialTheme.typography.labelSmall, color = CyanBio)
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TuriConstants.PRESENCE_LABELS.forEachIndexed { idx, label ->
+                        val selected = frame.presenceMode == idx
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) AbyssBlack else TextPrimaryRaw,
+                            modifier = Modifier
+                                .background(if (selected) CyanBio else PanelConcrete, RoundedCornerShape(4.dp))
+                                .border(1.dp, if (selected) CyanBio else BorderHairline, RoundedCornerShape(4.dp))
+                                .clickable { onSelectPresenceMode(idx) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("presence_mode_$idx")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Flash NAND Protection Readout
+        item {
+            val savedAgoSec = if (lastSavedEpochMs > 0L) ((System.currentTimeMillis() - lastSavedEpochMs) / 1000L).coerceAtLeast(0L) else 0L
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(PanelConcrete, RoundedCornerShape(4.dp))
+                    .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("PROTEÇÃO FLASH NAND (ROOM)", style = MaterialTheme.typography.labelSmall, color = TextPrimaryRaw)
+                    Text("Gravação atômica apenas em onPause/onStop/BatteryLow", style = MaterialTheme.typography.bodySmall, color = TextMutedRaw)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("RAM: $journalCount ev", style = MaterialTheme.typography.labelSmall, color = CyanBio)
+                    Text("Save: ${savedAgoSec}s", style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PresenceModeButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun PersonalBaselineBandRow(
+    name: String,
+    liveValue: Float,
+    displayText: String,
+    p25: Float,
+    p50: Float,
+    p75: Float,
+    absMarker: Float,
+    absMarkerIsDanger: Boolean,
+    accent: Color
 ) {
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .background(if (selected) SodiumSpotlight.copy(alpha = 0.22f) else SubstrateDark)
-            .border(1.dp, if (selected) SodiumSpotlight else BorderRaw)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) SodiumSpotlight else TextPrimaryRaw,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun SensorSignalRow(
-    title: String,
-    status: String,
-    impact: String,
-    level: Float,
-    color: Color
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(SubstrateDark)
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = title, style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
-            Text(text = status, style = MaterialTheme.typography.labelLarge, color = color)
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .background(PanelConcrete)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(level.coerceIn(0f, 1f))
-                    .height(3.dp)
-                    .background(color)
+            Text(name, style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+            Text(
+                text = "p50:${(p50 * 100).toInt()}%  |  $displayText",
+                style = MaterialTheme.typography.labelSmall,
+                color = accent
             )
         }
-        Text(text = impact, style = MaterialTheme.typography.labelSmall, color = TextMutedRaw)
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(14.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            // Track background
+            drawRect(color = PanelConcrete, topLeft = Offset.Zero, size = Size(w, h))
+            // Personal p25..p75 shaded IQR band
+            val bandStart = p25.coerceIn(0f, 1f) * w
+            val bandEnd = p75.coerceIn(p25, 1f) * w
+            drawRect(
+                color = BorderRaw.copy(alpha = 0.7f),
+                topLeft = Offset(bandStart, 1f),
+                size = Size((bandEnd - bandStart).coerceAtLeast(3f), h - 2f)
+            )
+            // Personal p50 median hairline
+            val medX = p50.coerceIn(0f, 1f) * w
+            drawLine(TextPrimaryRaw.copy(alpha = 0.55f), Offset(medX, 0f), Offset(medX, h), strokeWidth = 1.5f)
+            // Absolute genome threshold marker (H* or theta_breaker)
+            if (absMarker in 0f..1f) {
+                val absX = absMarker * w
+                drawLine(
+                    color = if (absMarkerIsDanger) NeonFailure else AmberAtp,
+                    start = Offset(absX, 0f),
+                    end = Offset(absX, h),
+                    strokeWidth = 2f
+                )
+            }
+            // Live reading indicator
+            val liveX = liveValue.coerceIn(0f, 1f) * w
+            drawCircle(color = accent, radius = 4.5f, center = Offset(liveX, h * 0.5f))
+        }
+    }
+}
+
+@Composable
+private fun SensorGridCell(
+    title: String,
+    value: String,
+    detail: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .background(PanelConcrete, RoundedCornerShape(4.dp))
+            .border(1.dp, BorderHairline, RoundedCornerShape(4.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.labelSmall, color = TextMutedRaw, maxLines = 1)
+        Text(value, style = MaterialTheme.typography.titleMedium, color = accent, maxLines = 1)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = TextMutedRaw, maxLines = 1)
     }
 }
